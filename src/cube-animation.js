@@ -70,6 +70,15 @@ const MOVE_DEFS = {
   "R'": { axis: "x", layer: 1, turns: 1, sideFaces: ["U", "F", "D", "B"] },
   L: { axis: "x", layer: -1, turns: 1, sideFaces: ["U", "F", "D", "B"] },
   "L'": { axis: "x", layer: -1, turns: -1, sideFaces: ["U", "F", "D", "B"] },
+  F: { axis: "z", layer: 1, turns: -1, sideFaces: ["U", "R", "D", "L"] },
+  "F'": { axis: "z", layer: 1, turns: 1, sideFaces: ["U", "R", "D", "L"] },
+};
+
+const WHOLE_MOVE_DEFS = {
+  X: { axis: "x", turns: -1 },
+  "X'": { axis: "x", turns: 1 },
+  Y: { axis: "y", turns: -1 },
+  "Y'": { axis: "y", turns: 1 },
 };
 
 const MODES = {
@@ -127,6 +136,7 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
   let arrows = [];
   let mode = "right";
   let colorMode = "gray";
+  let demoSetup = "default";
   let sequence = ["U", "R", "U'", "R'"];
   let sequenceTitle = "右手の逆セクシー";
   let currentIndex = 0;
@@ -144,6 +154,7 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       mode,
       modeLabel: MODES[mode].label,
       colorMode,
+      demoSetup,
       sequenceTitle,
       sequence: [...sequence],
       currentIndex,
@@ -236,6 +247,31 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
 
   function setCubieMuted(cubie, muted, highlighted = false) {
     cubie.material.forEach((mat, i) => {
+      if (colorMode === "centers" || colorMode === "yellow-center" || colorMode === "daisy-pieces") {
+        const face = ["R", "L", "U", "D", "F", "B"][i];
+        const isCenter = Math.abs(cubie.userData.coord.x) + Math.abs(cubie.userData.coord.y) + Math.abs(cubie.userData.coord.z) === 1;
+        const isYellowCenter = isCenter && face === "D" && cubie.userData.coord.y === -1;
+        const isWhiteEdge = cubie.userData.coord.y === 1
+          && Math.abs(cubie.userData.coord.x) + Math.abs(cubie.userData.coord.z) === 1
+          && face === "U";
+        const shouldShow = colorMode === "centers"
+          ? isCenter && hasStickerOnFace(cubie.userData.coord, face)
+          : colorMode === "yellow-center"
+            ? isYellowCenter
+            : isYellowCenter || isWhiteEdge;
+
+        if (shouldShow) {
+          mat.color.copy(cubie.userData.originalMaterials[i].color);
+          mat.opacity = 1;
+          mat.transparent = false;
+        } else {
+          mat.color.setHex(COLORS.gray);
+          mat.opacity = 0.18;
+          mat.transparent = true;
+        }
+        return;
+      }
+
       if (colorMode === "gray") {
         mat.color.setHex(highlighted ? COLORS.grayLight : COLORS.grayDark);
         mat.opacity = highlighted ? 1 : 0.32;
@@ -270,7 +306,10 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
 
   function setLayerHighlight(moveName) {
     const moveDef = MOVE_DEFS[moveName];
-    if (!moveDef) return;
+    if (!moveDef) {
+      setWholeView();
+      return;
+    }
     const layerSet = new Set(getLayerCubies(moveDef));
     cubies.forEach(cubie => setCubieMuted(cubie, !layerSet.has(cubie), layerSet.has(cubie)));
   }
@@ -469,7 +508,33 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     finalizeLayerTurn(turnGroup, layerCubies, moveDef);
   }
 
+  async function rotateWholeCube(moveName, animated = true) {
+    const moveDef = WHOLE_MOVE_DEFS[moveName];
+    if (!moveDef) return;
+    removeArrows();
+    setWholeView();
+    if (animated) {
+      await animateRotation({
+        group: cubeRoot,
+        axis: moveDef.axis,
+        angle: getMoveAngle(moveDef),
+        ms: duration(BASE_TIMING.layerTurn),
+      });
+    } else {
+      cubeRoot.rotation[moveDef.axis] += getMoveAngle(moveDef);
+    }
+  }
+
   async function playMove(moveName) {
+    if (WHOLE_MOVE_DEFS[moveName]) {
+      setWholeView();
+      emit({ currentMove: moveName });
+      await sleep(duration(BASE_TIMING.arrowOn));
+      if (stopRequested) return false;
+      await rotateWholeCube(moveName, true);
+      return !stopRequested;
+    }
+
     setLayerHighlight(moveName);
     emit({ currentMove: moveName });
     await blinkArrows(moveName);
@@ -482,7 +547,8 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     createCubies();
     cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
     for (let i = 0; i < index; i++) {
-      await rotateActiveLayer(sequence[i], false);
+      if (WHOLE_MOVE_DEFS[sequence[i]]) await rotateWholeCube(sequence[i], false);
+      else await rotateActiveLayer(sequence[i], false);
     }
     currentIndex = index;
     const nextMove = sequence[currentIndex];
@@ -536,7 +602,7 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     setSequence(moves, title = "手順") {
       stopRequested = true;
       isPlaying = false;
-      sequence = moves.filter(move => MOVE_DEFS[move]);
+      sequence = moves.filter(move => MOVE_DEFS[move] || WHOLE_MOVE_DEFS[move]);
       sequenceTitle = title;
       currentIndex = 0;
       createCubies();
@@ -556,6 +622,9 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     },
     setColorMode(nextMode) {
       colorMode = nextMode === "color" ? "color" : "gray";
+      if (["centers", "yellow-center", "daisy-pieces"].includes(nextMode)) {
+        colorMode = nextMode;
+      }
       setWholeView();
       const nextMove = sequence[currentIndex];
       if (nextMove) {
@@ -638,6 +707,7 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
         mode,
         modeLabel: MODES[mode].label,
         colorMode,
+        demoSetup,
         sequenceTitle,
         sequence: [...sequence],
         currentIndex,

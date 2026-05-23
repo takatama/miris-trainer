@@ -1,11 +1,15 @@
 import { createMirisCubeAnimation } from "./cube-animation.js";
 
 const SEQUENCES = {
-  "make-space": { mode: "right", moves: ["U"], style: "color", title: "上面を回して空き場所を作る" },
-  "middle-edge-daisy": { mode: "right", moves: ["R"], style: "color", title: "中段の白エッジをデイジーへ入れる" },
-  "bottom-edge-out": { mode: "right", moves: ["R'"], style: "color", title: "下面の白エッジを中段へ出す" },
+  "find-yellow-center": { mode: "right", moves: ["Y", "Y", "Y", "X", "X"], style: "centers", title: "黄色センターを探して上面にする" },
+  "make-space": { mode: "right", moves: ["U"], style: "daisy-pieces", title: "上面を回して空き場所を作る" },
+  "middle-edge-daisy": { mode: "right", moves: ["R", "F'"], style: "daisy-pieces", title: "中段の白エッジをデイジーへ入れる" },
+  "bottom-edge-out": { mode: "right", moves: ["R'"], style: "daisy-pieces", title: "下面の白エッジを中段へ出す" },
+  "bottom-white-down": { mode: "right", moves: ["X", "X'", "R", "R"], style: "daisy-pieces", title: "下面で白が下向きの白エッジ" },
+  "bottom-white-side": { mode: "right", moves: ["R", "F'"], style: "daisy-pieces", title: "下面で白が横向きの白エッジ" },
   "top-wrong-edge-out": { mode: "left", moves: ["L"], style: "color", title: "向き違いの白エッジを中段へ出す" },
-  "daisy-cross-entry": { mode: "right", moves: ["U", "R", "R"], style: "color", title: "色を合わせて白面へ下ろす" },
+  "occupied-target-daisy": { mode: "right", moves: ["U", "F'"], style: "daisy-pieces", title: "空き場所を作ってから白エッジを入れる" },
+  "daisy-cross-entry": { mode: "right", moves: ["U", "R", "R"], style: "daisy-pieces", title: "色を合わせて白面へ下ろす" },
   "right-single": { mode: "right", moves: ["U", "R", "U'", "R'"], style: "gray", title: "右手の逆セクシー" },
   "right-six": { mode: "right", moves: repeat(["U", "R", "U'", "R'"], 6), style: "gray", title: "右手の逆セクシー 6回" },
   "left-single": { mode: "left", moves: ["U'", "L'", "U", "L"], style: "gray", title: "左手の逆セクシー" },
