@@ -65,25 +65,14 @@
       </section>
 
       <section class="lesson-view" id="lesson-view" aria-label="学習画面" hidden>
-        <nav class="stage-tabs" aria-label="学習ステージ">
-          <button type="button" data-stage="daisy">1. デイジー</button>
-          <button type="button" data-stage="sexy">2. 逆セクシー練習</button>
-          <button type="button" data-stage="white-face">3. 白十字と白面の入口</button>
-        </nav>
-
         <div class="lesson-layout">
-          <section class="animation-panel" aria-label="キューブアニメーション">
-            <div class="animation-status">
-              <p id="sequence-title">全体表示</p>
-              <strong id="move-title">まずはここだけ見ましょう</strong>
-              <span id="move-caption">動く層に注目します。</span>
+          <aside class="chapter-rail" aria-label="章リスト">
+            <div class="rail-heading">
+              <p class="rail-label">章とケース</p>
+              <span id="entry-status">初回は上から順に見ます</span>
             </div>
-            <div id="cube-stage" class="cube-stage" role="img" aria-label="動く層と回す向きを示すキューブアニメーション"></div>
-            <div class="progress-row" aria-live="polite">
-              <span id="step-progress">0手目 / 0手中</span>
-              <span id="repeat-progress">練習 0 / 0</span>
-            </div>
-          </section>
+            <nav class="chapter-tree" id="chapter-tree" aria-label="章とケース一覧"></nav>
+          </aside>
 
           <section class="lesson-panel" aria-labelledby="lesson-title">
             <div class="stage-heading">
@@ -92,6 +81,12 @@
               <p id="stage-summary"></p>
             </div>
 
+            <section class="checkpoint-panel" aria-label="いまのキューブ確認">
+              <p class="card-label">いまのキューブを確認</p>
+              <p id="checkpoint-text"></p>
+              <button type="button" id="start-over" aria-label="この章を最初から読む">最初から読む</button>
+            </section>
+
             <div class="card-switcher" aria-label="説明カード">
               <button type="button" id="prev-card" aria-label="前のカードへ">前へ</button>
               <span id="card-count">1 / 1</span>
@@ -99,7 +94,7 @@
             </div>
 
             <article class="lesson-card">
-              <p class="card-label">説明カード</p>
+              <p class="card-label">選んだ説明</p>
               <h3 id="card-title"></h3>
 
               <dl class="lesson-details">
@@ -145,6 +140,18 @@
 
               <p class="completion-message" id="completion-message" aria-live="polite"></p>
             </section>
+          </section>
+
+          <section class="animation-panel" aria-label="キューブアニメーション">
+            <div class="animation-status">
+              <p id="sequence-title">全体表示</p>
+              <strong id="move-title">まずはここだけ見ましょう</strong>
+              <span id="move-caption">動く層に注目します。</span>
+            </div>
+            <div id="cube-stage" class="cube-stage" role="img" aria-label="動く層と回す向きを示すキューブアニメーション"></div>
+            <div class="progress-row" aria-live="polite">
+              <span id="step-progress">0手目 / 0手中</span>
+            </div>
 
             <div class="playback-controls" aria-label="アニメーション操作">
               <button type="button" id="play-pause" aria-label="再生または一時停止">再生</button>

@@ -13,8 +13,16 @@ export const STAGES = [
     kicker: "Stage 1",
     title: "デイジー",
     summary: "いきなり全面完成を目指さず、まず白十字へ近づく準備をします。",
+    goal: {
+      title: "まずは黄色センターの周りに白エッジを集めます",
+      text: "この形をデイジーと呼びます。白十字へ進むための、最初の安心できるゴールです。",
+      visual: "daisy",
+    },
+    checkpoint: "いまのキューブに近いケースを選びましょう。迷ったら、白を含む2色のエッジだけを探します。",
     cards: [
       {
+        kind: "goal",
+        thumbnail: "GOAL",
         title: "センターの色を見ます",
         look: "各面のまんなかにあるセンター",
         action: "センターは場所が変わりません。黄色センターの周りに白エッジを集める準備をします。",
@@ -23,6 +31,8 @@ export const STAGES = [
         animation: "make-space",
       },
       {
+        kind: "case",
+        thumbnail: "中段",
         title: "中段の白エッジをデイジーへ入れる",
         look: "中段にある白エッジ",
         action: "白いシールが見えている面を90度回して、黄色センターの横に移動します。",
@@ -31,6 +41,8 @@ export const STAGES = [
         animation: "middle-edge-daisy",
       },
       {
+        kind: "case",
+        thumbnail: "下面",
         title: "下面の白エッジを外へ出す",
         look: "下面にある白エッジ",
         action: "白エッジがある側面を90度回して、中段または上面へ出します。",
@@ -39,6 +51,8 @@ export const STAGES = [
         animation: "bottom-edge-out",
       },
       {
+        kind: "case",
+        thumbnail: "上面",
         title: "上面にある向き違いの白エッジを直す",
         look: "上面にあるけれど、白シールが黄色センターに接していない白エッジ",
         action: "そのエッジがある側面を90度回して、いったん中段に出します。",
@@ -47,6 +61,8 @@ export const STAGES = [
         animation: "top-wrong-edge-out",
       },
       {
+        kind: "case",
+        thumbnail: "空き",
         title: "移動先が埋まっていたら上面を回す",
         look: "黄色センターの周りに、すでに入っている白エッジ",
         action: "上面をUまたはU'で回して、空いている場所を移動先に持ってきます。",
@@ -55,6 +71,8 @@ export const STAGES = [
         animation: "make-space",
       },
       {
+        kind: "case",
+        thumbnail: "白十字",
         title: "デイジーから白十字へ",
         look: "黄色センターの周りに集まった白エッジ",
         action: "白ではない側の色を見て、同じ色のセンターと合わせます。合ったら、その面を180度回して白面へ下ろします。",
@@ -69,8 +87,16 @@ export const STAGES = [
     kicker: "Stage 2",
     title: "逆セクシー練習",
     summary: "今は色よりも、動く層に注目しましょう。同じ動きを6回行うと元に戻ります。",
+    goal: {
+      title: "右手と左手の動きを、指でゆっくり覚えます",
+      text: "6回くり返すと元に戻るので、途中で混乱しても大丈夫です。",
+      visual: "sexy",
+    },
+    checkpoint: "右手で練習するか、左手で練習するかを選びます。色よりも動く層を見ましょう。",
     cards: [
       {
+        kind: "case",
+        thumbnail: "右手",
         title: "右手の逆セクシー",
         look: "上の層と右の層",
         action: "U R U' R' を、上の層、右の層、上を戻す、右を戻すの順に動かします。",
@@ -79,6 +105,8 @@ export const STAGES = [
         animation: "right-single",
       },
       {
+        kind: "case",
+        thumbnail: "右6回",
         title: "右手で6回くり返す",
         look: "同じ4手のくり返し",
         action: "右手の逆セクシーを6回、合計24手行います。",
@@ -87,6 +115,8 @@ export const STAGES = [
         animation: "right-six",
       },
       {
+        kind: "case",
+        thumbnail: "左手",
         title: "左手の逆セクシー",
         look: "上の層と左の層",
         action: "U' L' U L を、上を戻す、左を戻す、上の層、左の層の順に動かします。",
@@ -95,6 +125,8 @@ export const STAGES = [
         animation: "left-single",
       },
       {
+        kind: "case",
+        thumbnail: "左6回",
         title: "左手で6回くり返す",
         look: "左手の同じ4手のくり返し",
         action: "左手の逆セクシーを6回、合計24手行います。",
@@ -109,8 +141,16 @@ export const STAGES = [
     kicker: "Stage 3",
     title: "白十字と白面の入口",
     summary: "デイジーと逆セクシーが、白面づくりにつながるところを見ます。",
+    goal: {
+      title: "白十字から白コーナーへ進む入口を見ます",
+      text: "v2で練習した逆セクシーが、ここで白コーナーを入れる動きにつながります。",
+      visual: "white",
+    },
+    checkpoint: "白十字ができたら、次は白を含む3色のコーナーを探します。",
     cards: [
       {
+        kind: "goal",
+        thumbnail: "十字",
         title: "デイジーから白十字へ進む",
         look: "デイジーの白エッジと、白ではない側の色",
         action: "白ではない側の色を、その色のセンターと合わせます。合ったら180度回して白面へ下ろします。",
@@ -119,6 +159,8 @@ export const STAGES = [
         animation: "white-cross-from-daisy",
       },
       {
+        kind: "case",
+        thumbnail: "場所",
         title: "白コーナーの本来の場所を探す",
         look: "白を含む3色のコーナーパーツ",
         action: "白コーナーの3色と同じセンターが交わる場所を探します。そこが本来入る場所です。",
@@ -127,6 +169,8 @@ export const STAGES = [
         animation: "corner-place",
       },
       {
+        kind: "case",
+        thumbnail: "右入れ",
         title: "右側に入れるなら右手の逆セクシー",
         look: "本来の場所の右上にある白コーナー",
         action: "右側へ入れたいときは、右手の逆セクシーを使います。",
@@ -135,6 +179,8 @@ export const STAGES = [
         animation: "right-corner-in",
       },
       {
+        kind: "case",
+        thumbnail: "左入れ",
         title: "左側に入れるなら左手の逆セクシー",
         look: "本来の場所の左上にある白コーナー",
         action: "左側へ入れたいときは、左手の逆セクシーを使います。",
