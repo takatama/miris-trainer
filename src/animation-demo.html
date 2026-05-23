@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MirIS Cube Teaching Prototype</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.165.0/build/three.module.js"
+      }
+    }
+  </script>
+  <style>
+    body { margin: 0; overflow: hidden; background: #f8fafc; }
+    #app { width: 100vw; height: 100vh; }
+    canvas { display: block; }
+    .glass {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="relative">
+    <div class="absolute left-4 top-4 z-10 glass rounded-2xl p-4 max-w-md">
+      <h1 class="text-lg font-bold text-slate-800">MirIS 基本動作デモ</h1>
+      <p class="mt-1 text-sm text-slate-600">
+        次に動く層だけを色付きで表示し、三角形の矢印で回転方向を示してから90度回転します。
+      </p>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button id="rightBtn" class="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white">右手 U R U' R'</button>
+        <button id="leftBtn" class="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-300">左手 U' L' U L</button>
+        <button id="playBtn" class="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white">再生</button>
+        <button id="resetBtn" class="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-300">リセット</button>
+      </div>
+      <div class="mt-3 text-xs text-slate-500">
+        現在: <span id="modeLabel" class="font-semibold text-slate-700">右手</span>
+        <span class="mx-2">/</span>
+        手: <span id="moveLabel" class="font-mono text-slate-700">全体表示</span>
+      </div>
+    </div>
+
+    <div class="absolute bottom-4 left-4 z-10 glass rounded-2xl p-3 text-xs text-slate-600 max-w-lg">
+      <div class="font-semibold text-slate-700">自己テスト</div>
+      <ul id="testList" class="mt-1 space-y-0.5"></ul>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    /**
+     * MirIS 教材プロトタイプ
+     *
+     * 目的:
+     * - 手順再生そのものではなく、「次に動く層」と「動く向き」を教材として見せる。
+     * - 三角形はキューブ表面と同じ3D空間に配置し、depthTestで裏側を自然に隠す。
+     * - move定義を増やしやすいように、層の選択・回転軸・回転方向・矢印をデータ化する。
+     */
+
+    // ============================================================
+    // 1. Config
+    // ============================================================
+
+    const CUBE_SIZE = 0.92;
+    const GAP = 0.06;
+    const STEP = CUBE_SIZE + GAP;
+    const QUARTER_TURN = Math.PI / 2;
+    const LEFT_MODE_Y_OFFSET_DEG = 90;
+
+    const TIMING = {
+      introPause: 500,
+      arrowOn: 260,
+      arrowOff: 180,
+      betweenMoves: 140,
+      layerTurn: 760,
+      modeTurn: 620,
+    };
+
+    const ARROW_CONFIG = {
+      duplicates: 1, // 1推奨。2にすると各ステッカーに三角形を2つ表示する。
+      surfaceOffset: CUBE_SIZE / 2 + 0.014,
+      length: 0.26,
+      halfWidth: 0.17,
+      duplicateGap: 0.13,
+      duplicateScale: 0.82,
+      outlineOffset: 0.002,
+    };
+
+    const COLORS = {
+      U: 0xffffff,
+      D: 0xffd500,
+      F: 0x22c55e,
+      B: 0x2563eb,
+      R: 0xef4444,
+      L: 0xf97316,
+      plastic: 0x111827,
+      gray: 0x94a3b8,
+      arrow: 0x020617,
+      arrowStroke: 0xffffff,
+    };
+
+    const FACE_NORMALS = {
+      U: new THREE.Vector3(0, 1, 0),
+      D: new THREE.Vector3(0, -1, 0),
+      F: new THREE.Vector3(0, 0, 1),
+      B: new THREE.Vector3(0, 0, -1),
+      R: new THREE.Vector3(1, 0, 0),
+      L: new THREE.Vector3(-1, 0, 0),
+    };
+
+    const AXIS_VECTORS = {
+      x: new THREE.Vector3(1, 0, 0),
+      y: new THREE.Vector3(0, 1, 0),
+      z: new THREE.Vector3(0, 0, 1),
+    };
+
+    const FACE_COORD_TESTS = {
+      R: coord => coord.x === 1,
+      L: coord => coord.x === -1,
+      U: coord => coord.y === 1,
+      D: coord => coord.y === -1,
+      F: coord => coord.z === 1,
+      B: coord => coord.z === -1,
+    };
+
+    /**
+     * turns は 90度単位の回転量。
+     * sideFaces は「動く層の側面12ステッカー」に三角形を出す対象面。
+     */
+    const MOVE_DEFS = {
+      U:   { axis: 'y', layer:  1, turns: -1, sideFaces: ['F', 'R', 'B', 'L'] },
+      "U'": { axis: 'y', layer:  1, turns:  1, sideFaces: ['F', 'R', 'B', 'L'] },
+      R:   { axis: 'x', layer:  1, turns: -1, sideFaces: ['U', 'F', 'D', 'B'] },
+      "R'": { axis: 'x', layer:  1, turns:  1, sideFaces: ['U', 'F', 'D', 'B'] },
+      L:   { axis: 'x', layer: -1, turns:  1, sideFaces: ['U', 'F', 'D', 'B'] },
+      "L'": { axis: 'x', layer: -1, turns: -1, sideFaces: ['U', 'F', 'D', 'B'] },
+    };
+
+    const MODES = {
+      right: {
+        label: '右手',
+        sequence: ['U', 'R', "U'", "R'"],
+        cubeY: 0,
+      },
+      left: {
+        label: '左手',
+        sequence: ["U'", "L'", 'U', 'L'],
+        cubeY: THREE.MathUtils.degToRad(LEFT_MODE_Y_OFFSET_DEG),
+      },
+    };
+
+    const SUPPORTED_MOVES = Object.keys(MOVE_DEFS);
+    const MIRIS_MOVES = [...new Set([...MODES.right.sequence, ...MODES.left.sequence])];
+
+    function getMoveAngle(moveDef) {
+      return moveDef.turns * QUARTER_TURN;
+    }
+
+    // ============================================================
+    // 2. Three.js setup
+    // ============================================================
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.getElementById('app').appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf8fafc);
+
+    const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(5.3, 4.4, 6.6);
+    camera.lookAt(0, 0, 0);
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x475569, 2.2));
+    const dir = new THREE.DirectionalLight(0xffffff, 2.5);
+    dir.position.set(6, 8, 5);
+    scene.add(dir);
+
+    const world = new THREE.Group();
+    scene.add(world);
+
+    const cubeRoot = new THREE.Group();
+    world.add(cubeRoot);
+
+    // ============================================================
+    // 3. App state / UI refs
+    // ============================================================
+
+    const cubies = [];
+    let mode = 'right';
+    let isPlaying = false;
+    let arrows = [];
+
+    const ui = {
+      modeLabel: document.getElementById('modeLabel'),
+      moveLabel: document.getElementById('moveLabel'),
+      rightBtn: document.getElementById('rightBtn'),
+      leftBtn: document.getElementById('leftBtn'),
+      playBtn: document.getElementById('playBtn'),
+      resetBtn: document.getElementById('resetBtn'),
+      testList: document.getElementById('testList'),
+    };
+
+    // ============================================================
+    // 4. Utility
+    // ============================================================
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function easeInOut(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function disposeObjectDeep(obj) {
+      obj.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+          else child.material.dispose();
+        }
+      });
+    }
+
+    async function animateRotation({ group, axis, angle, duration }) {
+      const start = performance.now();
+      const startRot = group.rotation[axis];
+      return new Promise(resolve => {
+        function frame(now) {
+          const t = Math.min(1, (now - start) / duration);
+          group.rotation[axis] = startRot + angle * easeInOut(t);
+          if (t < 1) requestAnimationFrame(frame);
+          else resolve();
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+
+    // ============================================================
+    // 5. Cube model / view
+    // ============================================================
+
+    function makeFaceMaterial(color, opacity = 1) {
+      return new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.64,
+        metalness: 0.02,
+        transparent: opacity < 1,
+        opacity,
+      });
+    }
+
+    function makeCubieMaterials(pos) {
+      return [
+        makeFaceMaterial(pos.x === 1 ? COLORS.R : COLORS.plastic),
+        makeFaceMaterial(pos.x === -1 ? COLORS.L : COLORS.plastic),
+        makeFaceMaterial(pos.y === 1 ? COLORS.U : COLORS.plastic),
+        makeFaceMaterial(pos.y === -1 ? COLORS.D : COLORS.plastic),
+        makeFaceMaterial(pos.z === 1 ? COLORS.F : COLORS.plastic),
+        makeFaceMaterial(pos.z === -1 ? COLORS.B : COLORS.plastic),
+      ];
+    }
+
+    function createCubies() {
+      cubeRoot.clear();
+      cubies.length = 0;
+      arrows = [];
+
+      const geometry = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
+      geometry.groups.forEach((group, i) => { group.materialIndex = i; });
+
+      for (let x = -1; x <= 1; x++) {
+        for (let y = -1; y <= 1; y++) {
+          for (let z = -1; z <= 1; z++) {
+            const pos = { x, y, z };
+            const mesh = new THREE.Mesh(geometry, makeCubieMaterials(pos));
+            mesh.position.set(x * STEP, y * STEP, z * STEP);
+            mesh.userData.coord = { x, y, z };
+            mesh.userData.originalMaterials = mesh.material.map(m => m.clone());
+            cubeRoot.add(mesh);
+            cubies.push(mesh);
+          }
+        }
+      }
+    }
+
+    function getLayerCubies(moveDef) {
+      return cubies.filter(c => Math.round(c.userData.coord[moveDef.axis]) === moveDef.layer);
+    }
+
+    function hasStickerOnFace(coord, face) {
+      return FACE_COORD_TESTS[face]?.(coord) ?? false;
+    }
+
+    function setCubieMuted(cubie, muted) {
+      cubie.material.forEach((mat, i) => {
+        if (muted) {
+          mat.color.setHex(COLORS.gray);
+          mat.opacity = 0.2;
+          mat.transparent = true;
+        } else {
+          mat.color.copy(cubie.userData.originalMaterials[i].color);
+          mat.opacity = 1;
+          mat.transparent = false;
+        }
+      });
+    }
+
+    function setWholeView() {
+      removeArrows();
+      cubies.forEach(cubie => setCubieMuted(cubie, false));
+      ui.moveLabel.textContent = '全体表示';
+    }
+
+    function setLayerHighlight(moveName) {
+      const moveDef = MOVE_DEFS[moveName];
+      const layerSet = new Set(getLayerCubies(moveDef));
+      cubies.forEach(cubie => setCubieMuted(cubie, !layerSet.has(cubie)));
+      ui.moveLabel.textContent = moveName;
+    }
+
+    function rotateCoord(coord, axis, turns) {
+      let { x, y, z } = coord;
+
+      const rotateOnce = () => {
+        if (axis === 'x') [y, z] = [-z, y];
+        if (axis === 'y') [x, z] = [z, -x];
+        if (axis === 'z') [x, y] = [-y, x];
+      };
+      const rotateInverseOnce = () => {
+        if (axis === 'x') [y, z] = [z, -y];
+        if (axis === 'y') [x, z] = [-z, x];
+        if (axis === 'z') [x, y] = [y, -x];
+      };
+
+      const steps = Math.abs(turns) % 4;
+      for (let i = 0; i < steps; i++) {
+        turns > 0 ? rotateOnce() : rotateInverseOnce();
+      }
+      return { x, y, z };
+    }
+
+    function snapCubieTransform(cubie) {
+      cubie.position.set(
+        Math.round(cubie.position.x / STEP) * STEP,
+        Math.round(cubie.position.y / STEP) * STEP,
+        Math.round(cubie.position.z / STEP) * STEP,
+      );
+      cubie.rotation.x = Math.round(cubie.rotation.x / QUARTER_TURN) * QUARTER_TURN;
+      cubie.rotation.y = Math.round(cubie.rotation.y / QUARTER_TURN) * QUARTER_TURN;
+      cubie.rotation.z = Math.round(cubie.rotation.z / QUARTER_TURN) * QUARTER_TURN;
+    }
+
+    function updateCubieCoordAfterMove(cubie, moveDef) {
+      cubie.userData.coord = rotateCoord(cubie.userData.coord, moveDef.axis, moveDef.turns);
+    }
+
+    // ============================================================
+    // 6. Arrow renderer
+    // ============================================================
+
+    function getArrowPlacements(moveName) {
+      const moveDef = MOVE_DEFS[moveName];
+      const placements = [];
+      for (const cubie of getLayerCubies(moveDef)) {
+        for (const face of moveDef.sideFaces) {
+          if (hasStickerOnFace(cubie.userData.coord, face)) {
+            placements.push({ cubie, face });
+          }
+        }
+      }
+      return placements;
+    }
+
+    function getStickerCenter(cubie, face) {
+      const normal = FACE_NORMALS[face];
+      return cubie.position.clone().add(normal.clone().multiplyScalar(ARROW_CONFIG.surfaceOffset));
+    }
+
+    function getMoveDirectionOnFace(moveName, stickerCenter, face) {
+      const moveDef = MOVE_DEFS[moveName];
+      const axis = AXIS_VECTORS[moveDef.axis].clone();
+      const normal = FACE_NORMALS[face].clone();
+
+      // 回転運動の接線方向: turnsの符号 × axis × position
+      const tangent = axis.cross(stickerCenter.clone()).multiplyScalar(Math.sign(moveDef.turns));
+
+      // ステッカー面上の2D方向に射影する。
+      tangent.addScaledVector(normal, -tangent.dot(normal));
+
+      if (tangent.lengthSq() < 1e-8) return new THREE.Vector3(1, 0, 0);
+      return tangent.normalize();
+    }
+
+    function getDuplicateOffset(side, duplicateIndex) {
+      if (ARROW_CONFIG.duplicates !== 2) return new THREE.Vector3(0, 0, 0);
+      return side.clone().multiplyScalar(duplicateIndex === 0 ? -ARROW_CONFIG.duplicateGap : ARROW_CONFIG.duplicateGap);
+    }
+
+    function makeTriangleGeometry(direction, faceNormal, duplicateIndex = 0) {
+      const dir2 = direction.clone().normalize();
+      const normal = faceNormal.clone().normalize();
+      const side = new THREE.Vector3().crossVectors(normal, dir2).normalize();
+      const scale = ARROW_CONFIG.duplicates === 2 ? ARROW_CONFIG.duplicateScale : 1;
+      const lateralShift = getDuplicateOffset(side, duplicateIndex);
+
+      // 先端 + 後ろ2点で、動く向きに尖る三角形を作る。
+      const tip = dir2.clone().multiplyScalar(ARROW_CONFIG.length * scale).add(lateralShift);
+      const baseCenter = dir2.clone().multiplyScalar(-ARROW_CONFIG.length * 0.72 * scale).add(lateralShift);
+      const p1 = tip;
+      const p2 = baseCenter.clone().add(side.clone().multiplyScalar(ARROW_CONFIG.halfWidth * scale));
+      const p3 = baseCenter.clone().add(side.clone().multiplyScalar(-ARROW_CONFIG.halfWidth * scale));
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+        p1.x, p1.y, p1.z,
+        p2.x, p2.y, p2.z,
+        p3.x, p3.y, p3.z,
+      ], 3));
+      geometry.setIndex([0, 1, 2]);
+      geometry.computeVertexNormals();
+      return { geometry, points: [p1, p2, p3, p1] };
+    }
+
+    function makeTriangleArrowMesh(moveName, cubie, face, duplicateIndex = 0) {
+      const center = getStickerCenter(cubie, face);
+      const normal = FACE_NORMALS[face].clone();
+      const direction = getMoveDirectionOnFace(moveName, center, face);
+      const { geometry, points } = makeTriangleGeometry(direction, normal, duplicateIndex);
+
+      const group = new THREE.Group();
+      group.position.copy(center);
+
+      const fill = new THREE.Mesh(
+        geometry,
+        new THREE.MeshBasicMaterial({
+          color: COLORS.arrow,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.96,
+          depthTest: true,
+          depthWrite: false,
+        })
+      );
+      fill.renderOrder = 2;
+      group.add(fill);
+
+      const outline = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(points.map(p => p.clone().add(normal.clone().multiplyScalar(ARROW_CONFIG.outlineOffset)))),
+        new THREE.LineBasicMaterial({
+          color: COLORS.arrowStroke,
+          transparent: true,
+          opacity: 0.95,
+          depthTest: true,
+          depthWrite: false,
+        })
+      );
+      outline.renderOrder = 3;
+      group.add(outline);
+
+      return group;
+    }
+
+    function removeArrows() {
+      for (const arrow of arrows) {
+        if (arrow.parent) arrow.parent.remove(arrow);
+        disposeObjectDeep(arrow);
+      }
+      arrows = [];
+    }
+
+    function setArrowsVisible(visible) {
+      arrows.forEach(arrow => { arrow.visible = visible; });
+    }
+
+    function showArrows(moveName, visible = true) {
+      removeArrows();
+      for (const { cubie, face } of getArrowPlacements(moveName)) {
+        for (let i = 0; i < ARROW_CONFIG.duplicates; i++) {
+          const arrow = makeTriangleArrowMesh(moveName, cubie, face, i);
+          arrow.visible = visible;
+          cubeRoot.add(arrow);
+          arrows.push(arrow);
+        }
+      }
+    }
+
+    async function blinkArrows(moveName) {
+      showArrows(moveName, true);
+      await sleep(TIMING.arrowOn);
+      setArrowsVisible(false);
+      await sleep(TIMING.arrowOff);
+      setArrowsVisible(true);
+      await sleep(TIMING.arrowOn);
+    }
+
+    // ============================================================
+    // 7. Playback controller
+    // ============================================================
+
+    function setControlsDisabled(disabled) {
+      ui.playBtn.disabled = disabled;
+      ui.rightBtn.disabled = disabled;
+      ui.leftBtn.disabled = disabled;
+    }
+
+    function createTurnGroup(layerCubies) {
+      const turnGroup = new THREE.Group();
+      cubeRoot.add(turnGroup);
+      layerCubies.forEach(cubie => turnGroup.attach(cubie));
+      arrows.forEach(arrow => turnGroup.attach(arrow));
+      return turnGroup;
+    }
+
+    function finalizeLayerTurn(turnGroup, layerCubies, moveDef) {
+      for (const cubie of layerCubies) {
+        cubeRoot.attach(cubie);
+        updateCubieCoordAfterMove(cubie, moveDef);
+        snapCubieTransform(cubie);
+      }
+      cubeRoot.remove(turnGroup);
+      removeArrows();
+    }
+
+    async function rotateActiveLayer(moveName) {
+      const moveDef = MOVE_DEFS[moveName];
+      const layerCubies = getLayerCubies(moveDef);
+      const turnGroup = createTurnGroup(layerCubies);
+      await animateRotation({
+        group: turnGroup,
+        axis: moveDef.axis,
+        angle: getMoveAngle(moveDef),
+        duration: TIMING.layerTurn,
+      });
+      finalizeLayerTurn(turnGroup, layerCubies, moveDef);
+    }
+
+    async function playMove(moveName) {
+      setLayerHighlight(moveName);
+      await blinkArrows(moveName);
+      await rotateActiveLayer(moveName);
+    }
+
+    async function playSequence() {
+      if (isPlaying) return;
+      isPlaying = true;
+      setControlsDisabled(true);
+
+      setWholeView();
+      await sleep(TIMING.introPause);
+      for (const moveName of MODES[mode].sequence) {
+        await playMove(moveName);
+        await sleep(TIMING.betweenMoves);
+      }
+      setWholeView();
+
+      setControlsDisabled(false);
+      isPlaying = false;
+    }
+
+    // ============================================================
+    // 8. UI controller
+    // ============================================================
+
+    async function animateModeChange(nextMode) {
+      if (isPlaying || nextMode === mode) return;
+      mode = nextMode;
+      ui.modeLabel.textContent = MODES[mode].label;
+      setActiveButtons();
+      setWholeView();
+      await animateRotation({
+        group: cubeRoot,
+        axis: 'y',
+        angle: MODES[mode].cubeY - cubeRoot.rotation.y,
+        duration: TIMING.modeTurn,
+      });
+    }
+
+    function setActiveButtons() {
+      const active = 'rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white';
+      const inactive = 'rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-300';
+      ui.rightBtn.className = mode === 'right' ? active : inactive;
+      ui.leftBtn.className = mode === 'left' ? active : inactive;
+    }
+
+    function resetCube() {
+      if (isPlaying) return;
+      createCubies();
+      cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
+      setWholeView();
+      runSelfTests();
+    }
+
+    function render() {
+      renderer.render(scene, camera);
+      requestAnimationFrame(render);
+    }
+
+    function onResize() {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+    }
+
+    // ============================================================
+    // 9. Self tests
+    // ============================================================
+
+    function runSelfTests() {
+      const results = [];
+      const ok = (name, condition) => results.push({ name, pass: Boolean(condition) });
+
+      ok('右手手順が U R U\' R\' である', JSON.stringify(MODES.right.sequence) === JSON.stringify(['U', 'R', "U'", "R'"]));
+      ok('左手手順が U\' L\' U L である', JSON.stringify(MODES.left.sequence) === JSON.stringify(["U'", "L'", 'U', 'L']));
+      ok('MOVE_DEFS に今回使う全moveがある', MIRIS_MOVES.every(m => MOVE_DEFS[m]));
+      ok('SUPPORTED_MOVES が MOVE_DEFS から生成されている', SUPPORTED_MOVES.length === Object.keys(MOVE_DEFS).length);
+      ok('左手モードのキューブ回転が90度である', Math.round(THREE.MathUtils.radToDeg(MODES.left.cubeY)) === 90);
+      ok('全move定義に axis/layer/turns/sideFaces がある', Object.values(MOVE_DEFS).every(m => m.axis && Number.isFinite(m.layer) && Number.isFinite(m.turns) && Array.isArray(m.sideFaces)));
+      ok('全moveの回転角が90度単位である', Object.values(MOVE_DEFS).every(m => Math.abs(getMoveAngle(m)) === QUARTER_TURN));
+      ok('3x3x3の27個のcubieを生成している', cubies.length === 27);
+      ok('今回使う全moveで矢印配置が12か所である', MIRIS_MOVES.every(m => getArrowPlacements(m).length === 12));
+
+      const before = arrows.length;
+      showArrows('U', false);
+      ok('U の三角形オブジェクト数が 12 × duplicates である', arrows.length === 12 * ARROW_CONFIG.duplicates);
+      removeArrows();
+      ok('自己テスト後に三角形を消去できる', arrows.length === 0 && before === 0);
+
+      ui.testList.innerHTML = '';
+      for (const r of results) {
+        const li = document.createElement('li');
+        li.textContent = `${r.pass ? '✅' : '❌'} ${r.name}`;
+        li.className = r.pass ? 'text-emerald-700' : 'text-red-700';
+        ui.testList.appendChild(li);
+      }
+      console.table(results);
+      return results.every(r => r.pass);
+    }
+
+    // ============================================================
+    // 10. Bootstrap
+    // ============================================================
+
+    ui.rightBtn.addEventListener('click', () => animateModeChange('right'));
+    ui.leftBtn.addEventListener('click', () => animateModeChange('left'));
+    ui.playBtn.addEventListener('click', playSequence);
+    ui.resetBtn.addEventListener('click', resetCube);
+    window.addEventListener('resize', onResize);
+
+    createCubies();
+    cubeRoot.rotation.y = MODES[mode].cubeY;
+    setWholeView();
+    setActiveButtons();
+    runSelfTests();
+    render();
+  </script>
+</body>
+</html>

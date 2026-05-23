@@ -1,0 +1,20 @@
+{
+  "name": "miris-trainer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "preview": "vite --host 127.0.0.1",
+    "check": "node --check src/app.js && node --check src/animation-adapter.js && node --check src/cube-animation.js && node --check src/lessons.js"
+  },
+  "devDependencies": {
+    "vite": "^8.0.14"
+  },
+  "dependencies": {
+    "three": "^0.165.0"
+  }
+}

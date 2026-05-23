@@ -1,0 +1,663 @@
+import * as THREE from "three";
+
+const CUBE_SIZE = 0.92;
+const GAP = 0.06;
+const STEP = CUBE_SIZE + GAP;
+const QUARTER_TURN = Math.PI / 2;
+const LEFT_MODE_Y_OFFSET_DEG = 90;
+
+const BASE_TIMING = {
+  arrowOn: 260,
+  arrowOff: 180,
+  betweenMoves: 140,
+  layerTurn: 760,
+  modeTurn: 620,
+};
+
+const ARROW_CONFIG = {
+  duplicates: 1,
+  surfaceOffset: CUBE_SIZE / 2 + 0.014,
+  length: 0.26,
+  halfWidth: 0.17,
+  duplicateGap: 0.13,
+  duplicateScale: 0.82,
+  outlineOffset: 0.002,
+};
+
+const COLORS = {
+  U: 0xffffff,
+  D: 0xffd500,
+  F: 0x22c55e,
+  B: 0x2563eb,
+  R: 0xef4444,
+  L: 0xf97316,
+  plastic: 0x111827,
+  gray: 0x94a3b8,
+  grayDark: 0x4b5563,
+  grayLight: 0xe5e7eb,
+  arrow: 0x020617,
+  arrowStroke: 0xffffff,
+};
+
+const FACE_NORMALS = {
+  U: new THREE.Vector3(0, 1, 0),
+  D: new THREE.Vector3(0, -1, 0),
+  F: new THREE.Vector3(0, 0, 1),
+  B: new THREE.Vector3(0, 0, -1),
+  R: new THREE.Vector3(1, 0, 0),
+  L: new THREE.Vector3(-1, 0, 0),
+};
+
+const AXIS_VECTORS = {
+  x: new THREE.Vector3(1, 0, 0),
+  y: new THREE.Vector3(0, 1, 0),
+  z: new THREE.Vector3(0, 0, 1),
+};
+
+const FACE_COORD_TESTS = {
+  R: coord => coord.x === 1,
+  L: coord => coord.x === -1,
+  U: coord => coord.y === 1,
+  D: coord => coord.y === -1,
+  F: coord => coord.z === 1,
+  B: coord => coord.z === -1,
+};
+
+const MOVE_DEFS = {
+  U: { axis: "y", layer: 1, turns: -1, sideFaces: ["F", "R", "B", "L"] },
+  "U'": { axis: "y", layer: 1, turns: 1, sideFaces: ["F", "R", "B", "L"] },
+  R: { axis: "x", layer: 1, turns: -1, sideFaces: ["U", "F", "D", "B"] },
+  "R'": { axis: "x", layer: 1, turns: 1, sideFaces: ["U", "F", "D", "B"] },
+  L: { axis: "x", layer: -1, turns: 1, sideFaces: ["U", "F", "D", "B"] },
+  "L'": { axis: "x", layer: -1, turns: -1, sideFaces: ["U", "F", "D", "B"] },
+};
+
+const MODES = {
+  right: {
+    label: "右手",
+    cubeY: 0,
+  },
+  left: {
+    label: "左手",
+    cubeY: THREE.MathUtils.degToRad(LEFT_MODE_Y_OFFSET_DEG),
+  },
+};
+
+function getMoveAngle(moveDef) {
+  return moveDef.turns * QUARTER_TURN;
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function easeInOut(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+export function createMirisCubeAnimation({ container, onStateChange } = {}) {
+  if (!container) {
+    throw new Error("MirIS cube animation needs a container element.");
+  }
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf8fafc);
+
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+  camera.position.set(5.3, 4.4, 6.6);
+  camera.lookAt(0, 0, 0);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x475569, 2.2));
+  const dir = new THREE.DirectionalLight(0xffffff, 2.5);
+  dir.position.set(6, 8, 5);
+  scene.add(dir);
+
+  const world = new THREE.Group();
+  scene.add(world);
+
+  const cubeRoot = new THREE.Group();
+  world.add(cubeRoot);
+
+  const cubies = [];
+  let arrows = [];
+  let mode = "right";
+  let colorMode = "gray";
+  let sequence = ["U", "R", "U'", "R'"];
+  let sequenceTitle = "右手の逆セクシー";
+  let currentIndex = 0;
+  let isPlaying = false;
+  let stopRequested = false;
+  let speed = 1;
+  let frameId = 0;
+
+  function duration(value) {
+    return Math.max(80, value / speed);
+  }
+
+  function emit(extra = {}) {
+    onStateChange?.({
+      mode,
+      modeLabel: MODES[mode].label,
+      colorMode,
+      sequenceTitle,
+      sequence: [...sequence],
+      currentIndex,
+      totalSteps: sequence.length,
+      currentMove: sequence[currentIndex] || "",
+      previousMove: sequence[currentIndex - 1] || "",
+      isPlaying,
+      isComplete: currentIndex >= sequence.length,
+      ...extra,
+    });
+  }
+
+  function disposeObjectDeep(obj) {
+    obj.traverse((child) => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) {
+        if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+        else child.material.dispose();
+      }
+    });
+  }
+
+  async function animateRotation({ group, axis, angle, ms }) {
+    const start = performance.now();
+    const startRot = group.rotation[axis];
+    return new Promise(resolve => {
+      function frame(now) {
+        const t = Math.min(1, (now - start) / ms);
+        group.rotation[axis] = startRot + angle * easeInOut(t);
+        if (t < 1) requestAnimationFrame(frame);
+        else resolve();
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
+  function makeFaceMaterial(color, opacity = 1) {
+    return new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.64,
+      metalness: 0.02,
+      transparent: opacity < 1,
+      opacity,
+    });
+  }
+
+  function makeCubieMaterials(pos) {
+    return [
+      makeFaceMaterial(pos.x === 1 ? COLORS.R : COLORS.plastic),
+      makeFaceMaterial(pos.x === -1 ? COLORS.L : COLORS.plastic),
+      makeFaceMaterial(pos.y === 1 ? COLORS.U : COLORS.plastic),
+      makeFaceMaterial(pos.y === -1 ? COLORS.D : COLORS.plastic),
+      makeFaceMaterial(pos.z === 1 ? COLORS.F : COLORS.plastic),
+      makeFaceMaterial(pos.z === -1 ? COLORS.B : COLORS.plastic),
+    ];
+  }
+
+  function createCubies() {
+    cubeRoot.clear();
+    cubies.length = 0;
+    arrows = [];
+
+    const geometry = new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE);
+    geometry.groups.forEach((group, i) => {
+      group.materialIndex = i;
+    });
+
+    for (let x = -1; x <= 1; x++) {
+      for (let y = -1; y <= 1; y++) {
+        for (let z = -1; z <= 1; z++) {
+          const pos = { x, y, z };
+          const mesh = new THREE.Mesh(geometry, makeCubieMaterials(pos));
+          mesh.position.set(x * STEP, y * STEP, z * STEP);
+          mesh.userData.coord = { x, y, z };
+          mesh.userData.originalMaterials = mesh.material.map(m => m.clone());
+          cubeRoot.add(mesh);
+          cubies.push(mesh);
+        }
+      }
+    }
+  }
+
+  function getLayerCubies(moveDef) {
+    return cubies.filter(c => Math.round(c.userData.coord[moveDef.axis]) === moveDef.layer);
+  }
+
+  function hasStickerOnFace(coord, face) {
+    return FACE_COORD_TESTS[face]?.(coord) ?? false;
+  }
+
+  function setCubieMuted(cubie, muted, highlighted = false) {
+    cubie.material.forEach((mat, i) => {
+      if (colorMode === "gray") {
+        mat.color.setHex(highlighted ? COLORS.grayLight : COLORS.grayDark);
+        mat.opacity = highlighted ? 1 : 0.32;
+        mat.transparent = !highlighted;
+        return;
+      }
+
+      if (muted) {
+        mat.color.setHex(COLORS.gray);
+        mat.opacity = 0.2;
+        mat.transparent = true;
+      } else {
+        mat.color.copy(cubie.userData.originalMaterials[i].color);
+        mat.opacity = 1;
+        mat.transparent = false;
+      }
+    });
+  }
+
+  function removeArrows() {
+    for (const arrow of arrows) {
+      if (arrow.parent) arrow.parent.remove(arrow);
+      disposeObjectDeep(arrow);
+    }
+    arrows = [];
+  }
+
+  function setWholeView() {
+    removeArrows();
+    cubies.forEach(cubie => setCubieMuted(cubie, false, colorMode === "gray"));
+  }
+
+  function setLayerHighlight(moveName) {
+    const moveDef = MOVE_DEFS[moveName];
+    if (!moveDef) return;
+    const layerSet = new Set(getLayerCubies(moveDef));
+    cubies.forEach(cubie => setCubieMuted(cubie, !layerSet.has(cubie), layerSet.has(cubie)));
+  }
+
+  function rotateCoord(coord, axis, turns) {
+    let { x, y, z } = coord;
+
+    const rotateOnce = () => {
+      if (axis === "x") [y, z] = [-z, y];
+      if (axis === "y") [x, z] = [z, -x];
+      if (axis === "z") [x, y] = [-y, x];
+    };
+    const rotateInverseOnce = () => {
+      if (axis === "x") [y, z] = [z, -y];
+      if (axis === "y") [x, z] = [-z, x];
+      if (axis === "z") [x, y] = [y, -x];
+    };
+
+    const steps = Math.abs(turns) % 4;
+    for (let i = 0; i < steps; i++) {
+      turns > 0 ? rotateOnce() : rotateInverseOnce();
+    }
+    return { x, y, z };
+  }
+
+  function snapCubieTransform(cubie) {
+    cubie.position.set(
+      Math.round(cubie.position.x / STEP) * STEP,
+      Math.round(cubie.position.y / STEP) * STEP,
+      Math.round(cubie.position.z / STEP) * STEP,
+    );
+    cubie.rotation.x = Math.round(cubie.rotation.x / QUARTER_TURN) * QUARTER_TURN;
+    cubie.rotation.y = Math.round(cubie.rotation.y / QUARTER_TURN) * QUARTER_TURN;
+    cubie.rotation.z = Math.round(cubie.rotation.z / QUARTER_TURN) * QUARTER_TURN;
+  }
+
+  function updateCubieCoordAfterMove(cubie, moveDef) {
+    cubie.userData.coord = rotateCoord(cubie.userData.coord, moveDef.axis, moveDef.turns);
+  }
+
+  function getArrowPlacements(moveName) {
+    const moveDef = MOVE_DEFS[moveName];
+    const placements = [];
+    for (const cubie of getLayerCubies(moveDef)) {
+      for (const face of moveDef.sideFaces) {
+        if (hasStickerOnFace(cubie.userData.coord, face)) {
+          placements.push({ cubie, face });
+        }
+      }
+    }
+    return placements;
+  }
+
+  function getStickerCenter(cubie, face) {
+    const normal = FACE_NORMALS[face];
+    return cubie.position.clone().add(normal.clone().multiplyScalar(ARROW_CONFIG.surfaceOffset));
+  }
+
+  function getMoveDirectionOnFace(moveName, stickerCenter) {
+    const moveDef = MOVE_DEFS[moveName];
+    const axis = AXIS_VECTORS[moveDef.axis].clone();
+    const tangent = axis.cross(stickerCenter.clone()).multiplyScalar(Math.sign(moveDef.turns));
+    return tangent.lengthSq() < 1e-8 ? new THREE.Vector3(1, 0, 0) : tangent.normalize();
+  }
+
+  function getDuplicateOffset(side, duplicateIndex) {
+    if (ARROW_CONFIG.duplicates !== 2) return new THREE.Vector3(0, 0, 0);
+    return side.clone().multiplyScalar(duplicateIndex === 0 ? -ARROW_CONFIG.duplicateGap : ARROW_CONFIG.duplicateGap);
+  }
+
+  function makeTriangleGeometry(direction, faceNormal, duplicateIndex = 0) {
+    const dir2 = direction.clone().normalize();
+    const normal = faceNormal.clone().normalize();
+    const side = new THREE.Vector3().crossVectors(normal, dir2).normalize();
+    const scale = ARROW_CONFIG.duplicates === 2 ? ARROW_CONFIG.duplicateScale : 1;
+    const lateralShift = getDuplicateOffset(side, duplicateIndex);
+    const tip = dir2.clone().multiplyScalar(ARROW_CONFIG.length * scale).add(lateralShift);
+    const baseCenter = dir2.clone().multiplyScalar(-ARROW_CONFIG.length * 0.72 * scale).add(lateralShift);
+    const p1 = tip;
+    const p2 = baseCenter.clone().add(side.clone().multiplyScalar(ARROW_CONFIG.halfWidth * scale));
+    const p3 = baseCenter.clone().add(side.clone().multiplyScalar(-ARROW_CONFIG.halfWidth * scale));
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute([
+      p1.x, p1.y, p1.z,
+      p2.x, p2.y, p2.z,
+      p3.x, p3.y, p3.z,
+    ], 3));
+    geometry.setIndex([0, 1, 2]);
+    geometry.computeVertexNormals();
+    return { geometry, points: [p1, p2, p3, p1] };
+  }
+
+  function makeTriangleArrowMesh(moveName, cubie, face, duplicateIndex = 0) {
+    const center = getStickerCenter(cubie, face);
+    const normal = FACE_NORMALS[face].clone();
+    const direction = getMoveDirectionOnFace(moveName, center, face);
+    direction.addScaledVector(normal, -direction.dot(normal));
+    const { geometry, points } = makeTriangleGeometry(direction, normal, duplicateIndex);
+
+    const group = new THREE.Group();
+    group.position.copy(center);
+
+    const fill = new THREE.Mesh(
+      geometry,
+      new THREE.MeshBasicMaterial({
+        color: COLORS.arrow,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.96,
+        depthTest: true,
+        depthWrite: false,
+      }),
+    );
+    fill.renderOrder = 2;
+    group.add(fill);
+
+    const outline = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(points.map(p => p.clone().add(normal.clone().multiplyScalar(ARROW_CONFIG.outlineOffset)))),
+      new THREE.LineBasicMaterial({
+        color: COLORS.arrowStroke,
+        transparent: true,
+        opacity: 0.95,
+        depthTest: true,
+        depthWrite: false,
+      }),
+    );
+    outline.renderOrder = 3;
+    group.add(outline);
+
+    return group;
+  }
+
+  function showArrows(moveName, visible = true) {
+    removeArrows();
+    for (const { cubie, face } of getArrowPlacements(moveName)) {
+      for (let i = 0; i < ARROW_CONFIG.duplicates; i++) {
+        const arrow = makeTriangleArrowMesh(moveName, cubie, face, i);
+        arrow.visible = visible;
+        cubeRoot.add(arrow);
+        arrows.push(arrow);
+      }
+    }
+  }
+
+  function setArrowsVisible(visible) {
+    arrows.forEach(arrow => {
+      arrow.visible = visible;
+    });
+  }
+
+  async function blinkArrows(moveName) {
+    showArrows(moveName, true);
+    await sleep(duration(BASE_TIMING.arrowOn));
+    if (stopRequested) return;
+    setArrowsVisible(false);
+    await sleep(duration(BASE_TIMING.arrowOff));
+    if (stopRequested) return;
+    setArrowsVisible(true);
+    await sleep(duration(BASE_TIMING.arrowOn));
+  }
+
+  function createTurnGroup(layerCubies) {
+    const turnGroup = new THREE.Group();
+    cubeRoot.add(turnGroup);
+    layerCubies.forEach(cubie => turnGroup.attach(cubie));
+    arrows.forEach(arrow => turnGroup.attach(arrow));
+    return turnGroup;
+  }
+
+  function finalizeLayerTurn(turnGroup, layerCubies, moveDef) {
+    for (const cubie of layerCubies) {
+      cubeRoot.attach(cubie);
+      updateCubieCoordAfterMove(cubie, moveDef);
+      snapCubieTransform(cubie);
+    }
+    cubeRoot.remove(turnGroup);
+    removeArrows();
+  }
+
+  async function rotateActiveLayer(moveName, animated = true) {
+    const moveDef = MOVE_DEFS[moveName];
+    if (!moveDef) return;
+    const layerCubies = getLayerCubies(moveDef);
+    const turnGroup = createTurnGroup(layerCubies);
+    if (animated) {
+      await animateRotation({
+        group: turnGroup,
+        axis: moveDef.axis,
+        angle: getMoveAngle(moveDef),
+        ms: duration(BASE_TIMING.layerTurn),
+      });
+    } else {
+      turnGroup.rotation[moveDef.axis] += getMoveAngle(moveDef);
+    }
+    finalizeLayerTurn(turnGroup, layerCubies, moveDef);
+  }
+
+  async function playMove(moveName) {
+    setLayerHighlight(moveName);
+    emit({ currentMove: moveName });
+    await blinkArrows(moveName);
+    if (stopRequested) return false;
+    await rotateActiveLayer(moveName, true);
+    return !stopRequested;
+  }
+
+  async function replayToIndex(index) {
+    createCubies();
+    cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
+    for (let i = 0; i < index; i++) {
+      await rotateActiveLayer(sequence[i], false);
+    }
+    currentIndex = index;
+    const nextMove = sequence[currentIndex];
+    if (nextMove) {
+      setLayerHighlight(nextMove);
+      showArrows(nextMove, true);
+    } else {
+      setWholeView();
+    }
+    emit();
+  }
+
+  function applyMode(nextMode) {
+    if (!MODES[nextMode] || nextMode === mode) {
+      emit();
+      return;
+    }
+    mode = nextMode;
+    currentIndex = 0;
+    createCubies();
+    cubeRoot.rotation.y = MODES[mode].cubeY;
+    setWholeView();
+    emit();
+  }
+
+  function resize() {
+    const width = Math.max(320, container.clientWidth || 640);
+    const height = Math.max(300, container.clientHeight || 420);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  }
+
+  function render() {
+    renderer.render(scene, camera);
+    frameId = requestAnimationFrame(render);
+  }
+
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
+  window.addEventListener("resize", resize);
+
+  createCubies();
+  cubeRoot.rotation.y = MODES[mode].cubeY;
+  setWholeView();
+  resize();
+  render();
+  emit();
+
+  return {
+    setSequence(moves, title = "手順") {
+      stopRequested = true;
+      isPlaying = false;
+      sequence = moves.filter(move => MOVE_DEFS[move]);
+      sequenceTitle = title;
+      currentIndex = 0;
+      createCubies();
+      cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
+      const nextMove = sequence[currentIndex];
+      if (nextMove) {
+        setLayerHighlight(nextMove);
+        showArrows(nextMove, true);
+      } else {
+        setWholeView();
+      }
+      stopRequested = false;
+      emit();
+    },
+    setMode(nextMode) {
+      applyMode(nextMode);
+    },
+    setColorMode(nextMode) {
+      colorMode = nextMode === "color" ? "color" : "gray";
+      setWholeView();
+      const nextMove = sequence[currentIndex];
+      if (nextMove) {
+        setLayerHighlight(nextMove);
+        showArrows(nextMove, true);
+      }
+      emit();
+    },
+    async play() {
+      if (isPlaying) return;
+      if (currentIndex >= sequence.length) {
+        currentIndex = 0;
+        await replayToIndex(0);
+      }
+      isPlaying = true;
+      stopRequested = false;
+      emit();
+      while (currentIndex < sequence.length && !stopRequested) {
+        const moveName = sequence[currentIndex];
+        const completed = await playMove(moveName);
+        if (!completed) break;
+        currentIndex += 1;
+        emit();
+        await sleep(duration(BASE_TIMING.betweenMoves));
+      }
+      isPlaying = false;
+      stopRequested = false;
+      if (currentIndex >= sequence.length) {
+        setWholeView();
+      } else {
+        const nextMove = sequence[currentIndex];
+        setLayerHighlight(nextMove);
+        showArrows(nextMove, true);
+      }
+      emit();
+    },
+    pause() {
+      stopRequested = true;
+      isPlaying = false;
+      emit();
+    },
+    reset() {
+      stopRequested = true;
+      isPlaying = false;
+      currentIndex = 0;
+      createCubies();
+      cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
+      const nextMove = sequence[currentIndex];
+      if (nextMove) {
+        setLayerHighlight(nextMove);
+        showArrows(nextMove, true);
+      } else {
+        setWholeView();
+      }
+      stopRequested = false;
+      emit();
+    },
+    async nextStep() {
+      if (isPlaying || currentIndex >= sequence.length) return;
+      const moveName = sequence[currentIndex];
+      await playMove(moveName);
+      currentIndex += 1;
+      if (currentIndex >= sequence.length) setWholeView();
+      else {
+        setLayerHighlight(sequence[currentIndex]);
+        showArrows(sequence[currentIndex], true);
+      }
+      emit();
+    },
+    async prevStep() {
+      if (isPlaying || currentIndex <= 0) return;
+      await replayToIndex(currentIndex - 1);
+    },
+    setSpeed(nextSpeed) {
+      speed = Number.isFinite(Number(nextSpeed)) ? Number(nextSpeed) : 1;
+      emit();
+    },
+    getState() {
+      return {
+        mode,
+        modeLabel: MODES[mode].label,
+        colorMode,
+        sequenceTitle,
+        sequence: [...sequence],
+        currentIndex,
+        totalSteps: sequence.length,
+        currentMove: sequence[currentIndex] || "",
+        previousMove: sequence[currentIndex - 1] || "",
+        isPlaying,
+        isComplete: currentIndex >= sequence.length,
+      };
+    },
+    destroy() {
+      cancelAnimationFrame(frameId);
+      observer.disconnect();
+      window.removeEventListener("resize", resize);
+      removeArrows();
+      disposeObjectDeep(cubeRoot);
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
+  };
+}
+
+window.MirisCubeAnimation = { createMirisCubeAnimation };
