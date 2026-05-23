@@ -1,7 +1,8 @@
 import { createMirisCubeAnimation } from "./cube-animation.js";
 
 const SEQUENCES = {
-  "find-yellow-center": { mode: "right", moves: ["Y", "Y", "Y", "X", "X"], style: "centers", title: "黄色センターを探して上面にする" },
+  "find-yellow-center": { mode: "right", moves: ["Y", "Y", "Y", "X_FIND_YELLOW", "X"], style: "centers", title: "黄色センターを探して上面にする" },
+  "find-white-edges": { mode: "right", moves: ["Y", "Y", "X", "X'"], style: "daisy-pieces", title: "上段・中段・下段の白エッジを探す" },
   "make-space": { mode: "right", moves: ["U"], style: "daisy-pieces", title: "上面を回して空き場所を作る" },
   "middle-edge-daisy": { mode: "right", moves: ["R", "F'"], style: "daisy-pieces", title: "中段の白エッジをデイジーへ入れる" },
   "bottom-edge-out": { mode: "right", moves: ["R'"], style: "daisy-pieces", title: "下面の白エッジを中段へ出す" },

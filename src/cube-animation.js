@@ -37,6 +37,7 @@ const COLORS = {
   grayLight: 0xe5e7eb,
   arrow: 0x020617,
   arrowStroke: 0xffffff,
+  focusStroke: 0x0f766e,
 };
 
 const FACE_NORMALS = {
@@ -79,6 +80,11 @@ const WHOLE_MOVE_DEFS = {
   "X'": { axis: "x", turns: 1 },
   Y: { axis: "y", turns: -1 },
   "Y'": { axis: "y", turns: 1 },
+};
+
+const SPECIAL_STEPS = {
+  FOCUS_YELLOW: { label: "黄色センターを見つけます" },
+  X_FIND_YELLOW: { label: "キューブ全体を回して黄色センターを見つけます", wholeMove: "X", focus: "yellow-center" },
 };
 
 const MODES = {
@@ -134,6 +140,7 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
 
   const cubies = [];
   let arrows = [];
+  let focusFrames = [];
   let mode = "right";
   let colorMode = "gray";
   let demoSetup = "default";
@@ -175,6 +182,12 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
         else child.material.dispose();
       }
     });
+  }
+
+  function setMaterialGray(mat, opacity = 1) {
+    mat.color.setHex(COLORS.gray);
+    mat.opacity = opacity;
+    mat.transparent = opacity < 1;
   }
 
   async function animateRotation({ group, axis, angle, ms }) {
@@ -265,24 +278,20 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
           mat.opacity = 1;
           mat.transparent = false;
         } else {
-          mat.color.setHex(COLORS.gray);
-          mat.opacity = 0.18;
-          mat.transparent = true;
+          setMaterialGray(mat, 1);
         }
         return;
       }
 
       if (colorMode === "gray") {
         mat.color.setHex(highlighted ? COLORS.grayLight : COLORS.grayDark);
-        mat.opacity = highlighted ? 1 : 0.32;
-        mat.transparent = !highlighted;
+        mat.opacity = 1;
+        mat.transparent = false;
         return;
       }
 
       if (muted) {
-        mat.color.setHex(COLORS.gray);
-        mat.opacity = 0.2;
-        mat.transparent = true;
+        setMaterialGray(mat, 1);
       } else {
         mat.color.copy(cubie.userData.originalMaterials[i].color);
         mat.opacity = 1;
@@ -299,8 +308,17 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     arrows = [];
   }
 
+  function removeFocusFrames() {
+    for (const frame of focusFrames) {
+      if (frame.parent) frame.parent.remove(frame);
+      disposeObjectDeep(frame);
+    }
+    focusFrames = [];
+  }
+
   function setWholeView() {
     removeArrows();
+    removeFocusFrames();
     cubies.forEach(cubie => setCubieMuted(cubie, false, colorMode === "gray"));
   }
 
@@ -312,6 +330,15 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     }
     const layerSet = new Set(getLayerCubies(moveDef));
     cubies.forEach(cubie => setCubieMuted(cubie, !layerSet.has(cubie), layerSet.has(cubie)));
+  }
+
+  function previewMove(moveName) {
+    if (MOVE_DEFS[moveName]) {
+      setLayerHighlight(moveName);
+      showArrows(moveName, true);
+      return;
+    }
+    setWholeView();
   }
 
   function rotateCoord(coord, axis, turns) {
@@ -443,6 +470,60 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     return group;
   }
 
+  function makeStickerFrame(cubie, face) {
+    const normal = FACE_NORMALS[face].clone();
+    const center = getStickerCenter(cubie, face).add(normal.clone().multiplyScalar(0.012));
+    const size = CUBE_SIZE * 0.78;
+    const thickness = CUBE_SIZE * 0.045;
+    let a = new THREE.Vector3(1, 0, 0);
+    if (Math.abs(normal.dot(a)) > 0.9) a = new THREE.Vector3(0, 1, 0);
+    const uDir = new THREE.Vector3().crossVectors(normal, a).normalize();
+    const vDir = new THREE.Vector3().crossVectors(normal, uDir).normalize();
+    const frame = new THREE.Group();
+    const material = new THREE.MeshBasicMaterial({
+        color: COLORS.focusStroke,
+        side: THREE.DoubleSide,
+        depthTest: true,
+        depthWrite: false,
+      });
+    const pieces = [
+      { position: vDir.clone().multiplyScalar(size / 2), width: size, height: thickness },
+      { position: vDir.clone().multiplyScalar(-size / 2), width: size, height: thickness },
+      { position: uDir.clone().multiplyScalar(size / 2), width: thickness, height: size },
+      { position: uDir.clone().multiplyScalar(-size / 2), width: thickness, height: size },
+    ];
+    for (const piece of pieces) {
+      const geometry = new THREE.PlaneGeometry(piece.width, piece.height);
+      const mesh = new THREE.Mesh(geometry, material.clone());
+      const basis = new THREE.Matrix4().makeBasis(uDir, vDir, normal);
+      mesh.quaternion.setFromRotationMatrix(basis);
+      mesh.position.copy(center).add(piece.position);
+      mesh.renderOrder = 4;
+      frame.add(mesh);
+    }
+    return frame;
+  }
+
+  function showYellowCenterFrame(visible = true) {
+    removeFocusFrames();
+    if (!visible) return;
+    const cubie = cubies.find(c => c.userData.coord.y === -1 && c.userData.coord.x === 0 && c.userData.coord.z === 0);
+    if (!cubie) return;
+    const frame = makeStickerFrame(cubie, "D");
+    cubeRoot.add(frame);
+    focusFrames.push(frame);
+  }
+
+  async function blinkYellowCenterFrame() {
+    setWholeView();
+    for (let i = 0; i < 2; i++) {
+      showYellowCenterFrame(true);
+      await sleep(duration(BASE_TIMING.arrowOn));
+      showYellowCenterFrame(false);
+      await sleep(duration(BASE_TIMING.arrowOff));
+    }
+  }
+
   function showArrows(moveName, visible = true) {
     removeArrows();
     for (const { cubie, face } of getArrowPlacements(moveName)) {
@@ -526,6 +607,17 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
   }
 
   async function playMove(moveName) {
+    if (SPECIAL_STEPS[moveName]) {
+      const special = SPECIAL_STEPS[moveName];
+      emit({ currentMove: moveName });
+      if (special.wholeMove) {
+        await rotateWholeCube(special.wholeMove, true);
+        if (stopRequested) return false;
+      }
+      await blinkYellowCenterFrame();
+      return !stopRequested;
+    }
+
     if (WHOLE_MOVE_DEFS[moveName]) {
       setWholeView();
       emit({ currentMove: moveName });
@@ -547,17 +639,17 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     createCubies();
     cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
     for (let i = 0; i < index; i++) {
+      if (SPECIAL_STEPS[sequence[i]]) {
+        if (SPECIAL_STEPS[sequence[i]].wholeMove) await rotateWholeCube(SPECIAL_STEPS[sequence[i]].wholeMove, false);
+        continue;
+      }
       if (WHOLE_MOVE_DEFS[sequence[i]]) await rotateWholeCube(sequence[i], false);
       else await rotateActiveLayer(sequence[i], false);
     }
     currentIndex = index;
     const nextMove = sequence[currentIndex];
-    if (nextMove) {
-      setLayerHighlight(nextMove);
-      showArrows(nextMove, true);
-    } else {
-      setWholeView();
-    }
+    if (nextMove) previewMove(nextMove);
+    else setWholeView();
     emit();
   }
 
@@ -602,18 +694,14 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     setSequence(moves, title = "手順") {
       stopRequested = true;
       isPlaying = false;
-      sequence = moves.filter(move => MOVE_DEFS[move] || WHOLE_MOVE_DEFS[move]);
+      sequence = moves.filter(move => MOVE_DEFS[move] || WHOLE_MOVE_DEFS[move] || SPECIAL_STEPS[move]);
       sequenceTitle = title;
       currentIndex = 0;
       createCubies();
       cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
       const nextMove = sequence[currentIndex];
-      if (nextMove) {
-        setLayerHighlight(nextMove);
-        showArrows(nextMove, true);
-      } else {
-        setWholeView();
-      }
+      if (nextMove) previewMove(nextMove);
+      else setWholeView();
       stopRequested = false;
       emit();
     },
@@ -627,10 +715,7 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       }
       setWholeView();
       const nextMove = sequence[currentIndex];
-      if (nextMove) {
-        setLayerHighlight(nextMove);
-        showArrows(nextMove, true);
-      }
+      if (nextMove) previewMove(nextMove);
       emit();
     },
     async play() {
@@ -673,12 +758,8 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       createCubies();
       cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
       const nextMove = sequence[currentIndex];
-      if (nextMove) {
-        setLayerHighlight(nextMove);
-        showArrows(nextMove, true);
-      } else {
-        setWholeView();
-      }
+      if (nextMove) previewMove(nextMove);
+      else setWholeView();
       stopRequested = false;
       emit();
     },
@@ -688,10 +769,7 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       await playMove(moveName);
       currentIndex += 1;
       if (currentIndex >= sequence.length) setWholeView();
-      else {
-        setLayerHighlight(sequence[currentIndex]);
-        showArrows(sequence[currentIndex], true);
-      }
+      else previewMove(sequence[currentIndex]);
       emit();
     },
     async prevStep() {
@@ -723,6 +801,7 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       observer.disconnect();
       window.removeEventListener("resize", resize);
       removeArrows();
+      removeFocusFrames();
       disposeObjectDeep(cubeRoot);
       renderer.dispose();
       renderer.domElement.remove();
