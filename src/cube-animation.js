@@ -75,6 +75,7 @@ const MOVE_DEFS = {
   "U'": { axis: "y", layer: 1, turns: 1, sideFaces: ["F", "R", "B", "L"] },
   R: { axis: "x", layer: 1, turns: -1, sideFaces: ["U", "F", "D", "B"] },
   "R'": { axis: "x", layer: 1, turns: 1, sideFaces: ["U", "F", "D", "B"] },
+  R2: { axis: "x", layer: 1, turns: -2, sideFaces: ["U", "F", "D", "B"] },
   L: { axis: "x", layer: -1, turns: 1, sideFaces: ["U", "F", "D", "B"] },
   "L'": { axis: "x", layer: -1, turns: -1, sideFaces: ["U", "F", "D", "B"] },
   F: { axis: "z", layer: 1, turns: -1, sideFaces: ["U", "R", "D", "L"] },
@@ -99,8 +100,12 @@ const SPECIAL_STEPS = {
   X_FIND_YELLOW: { label: "キューブ全体を回して黄色センターを見つけます", wholeMove: "X", focus: "yellow-center" },
   FOCUS_WHITE_UR_U: { label: "上段の正しい白エッジを見つけます", focus: { coord: { x: 1, y: 1, z: 0 }, face: "U", viewBased: true } },
   FOCUS_WHITE_UR_R: { label: "上段の白エッジを見つけます", focus: { coord: { x: 1, y: 1, z: 0 }, face: "R", viewBased: true } },
-  FOCUS_WHITE_FR_U: { label: "デイジーに入った白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: 1 }, face: "U", viewBased: true } },
+  FOCUS_WHITE_UF_U: { label: "デイジーに入った白エッジを見つけます", focus: { coord: { x: 0, y: 1, z: 1 }, face: "U", viewBased: true } },
   FOCUS_WHITE_FR_R: { label: "中段右側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: 1 }, face: "R", viewBased: true } },
+  FOCUS_WHITE_FR_F: { label: "中段左側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: 1 }, face: "F", viewBased: true } },
+  FOCUS_WHITE_UL_U: { label: "退避した白エッジを見つけます", focus: { coord: { x: -1, y: 1, z: 0 }, face: "U", viewBased: true } },
+  FOCUS_WHITE_DR_R: { label: "下段右側の白エッジを見つけます", focus: { coord: { x: 1, y: -1, z: 0 }, face: "R", viewBased: true } },
+  FOCUS_WHITE_DR_D: { label: "下段の下向き白エッジを見つけます", focus: { coord: { x: 1, y: -1, z: 0 }, face: "D", viewBased: true } },
   FOCUS_WHITE_BR_B: { label: "奥側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: -1 }, face: "B" } },
   FOCUS_WHITE_DB_D: { label: "下段奥側の白エッジを見つけます", focus: { coord: { x: 0, y: -1, z: -1 }, face: "D" } },
 };
@@ -127,6 +132,36 @@ const TOP_WHITE_SIDE_STICKERS = [
   { coord: { x: 0, y: 1, z: 0 }, face: "U", color: COLORS.D },
   { coord: { x: 1, y: 1, z: 0 }, face: "R", color: COLORS.U },
   { coord: { x: 1, y: 1, z: 0 }, face: "U", color: COLORS.R },
+];
+
+const MIDDLE_RIGHT_STICKERS = [
+  { coord: { x: 0, y: 1, z: 0 }, face: "U", color: COLORS.D },
+  { coord: { x: 1, y: 0, z: 1 }, face: "R", color: COLORS.U },
+  { coord: { x: 1, y: 0, z: 1 }, face: "F", color: COLORS.F },
+];
+
+const MIDDLE_RIGHT_OCCUPIED_STICKERS = [
+  ...MIDDLE_RIGHT_STICKERS,
+  { coord: { x: -1, y: 1, z: 0 }, face: "U", color: COLORS.U },
+  { coord: { x: -1, y: 1, z: 0 }, face: "L", color: COLORS.L },
+];
+
+const MIDDLE_LEFT_STICKERS = [
+  { coord: { x: 0, y: 1, z: 0 }, face: "U", color: COLORS.D },
+  { coord: { x: 1, y: 0, z: 1 }, face: "F", color: COLORS.U },
+  { coord: { x: 1, y: 0, z: 1 }, face: "R", color: COLORS.R },
+];
+
+const BOTTOM_RIGHT_STICKERS = [
+  { coord: { x: 0, y: 1, z: 0 }, face: "U", color: COLORS.D },
+  { coord: { x: 1, y: -1, z: 0 }, face: "R", color: COLORS.U },
+  { coord: { x: 1, y: -1, z: 0 }, face: "D", color: COLORS.R },
+];
+
+const BOTTOM_DOWN_STICKERS = [
+  { coord: { x: 0, y: 1, z: 0 }, face: "U", color: COLORS.D },
+  { coord: { x: 1, y: -1, z: 0 }, face: "D", color: COLORS.U },
+  { coord: { x: 1, y: -1, z: 0 }, face: "R", color: COLORS.R },
 ];
 
 const DAISY_GOAL_STICKERS = [
@@ -386,6 +421,11 @@ export function createMirisCubeAnimation({ container, onStateChange, preserveDra
       "daisy-goal": DAISY_GOAL_STICKERS,
       "top-white-ready": TOP_WHITE_READY_STICKERS,
       "top-white-side": TOP_WHITE_SIDE_STICKERS,
+      "middle-right": MIDDLE_RIGHT_STICKERS,
+      "middle-right-occupied": MIDDLE_RIGHT_OCCUPIED_STICKERS,
+      "middle-left": MIDDLE_LEFT_STICKERS,
+      "bottom-right": BOTTOM_RIGHT_STICKERS,
+      "bottom-down": BOTTOM_DOWN_STICKERS,
     };
     const stickers = demoStickers[demoSetup] || [];
     for (const sticker of stickers) {
@@ -410,7 +450,17 @@ export function createMirisCubeAnimation({ container, onStateChange, preserveDra
       if (colorMode === "centers" || colorMode === "yellow-center" || colorMode === "daisy-pieces") {
         const face = MATERIAL_FACE_ORDER[i];
         const isCenter = isCenterCubie(cubie.userData.coord);
-        const isDaisyDemo = ["find-white-edges", "daisy-goal", "top-white-ready", "top-white-side"].includes(demoSetup);
+        const isDaisyDemo = [
+          "find-white-edges",
+          "daisy-goal",
+          "top-white-ready",
+          "top-white-side",
+          "middle-right",
+          "middle-right-occupied",
+          "middle-left",
+          "bottom-right",
+          "bottom-down",
+        ].includes(demoSetup);
         const isYellowCenter = isDaisyDemo
           ? isCenter && face === "U" && cubie.userData.coord.y === 1
           : isCenter && face === "D" && cubie.userData.coord.y === -1;
@@ -897,7 +947,17 @@ export function createMirisCubeAnimation({ container, onStateChange, preserveDra
       emit();
     },
     setDemoSetup(nextSetup) {
-      demoSetup = ["find-white-edges", "daisy-goal", "top-white-ready", "top-white-side"].includes(nextSetup) ? nextSetup : "default";
+      demoSetup = [
+        "find-white-edges",
+        "daisy-goal",
+        "top-white-ready",
+        "top-white-side",
+        "middle-right",
+        "middle-right-occupied",
+        "middle-left",
+        "bottom-right",
+        "bottom-down",
+      ].includes(nextSetup) ? nextSetup : "default";
       createCubies();
       cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
       currentIndex = 0;
