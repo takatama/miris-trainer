@@ -75,7 +75,6 @@ const MOVE_DEFS = {
   "U'": { axis: "y", layer: 1, turns: 1, sideFaces: ["F", "R", "B", "L"] },
   R: { axis: "x", layer: 1, turns: -1, sideFaces: ["U", "F", "D", "B"] },
   "R'": { axis: "x", layer: 1, turns: 1, sideFaces: ["U", "F", "D", "B"] },
-  R2: { axis: "x", layer: 1, turns: -2, sideFaces: ["U", "F", "D", "B"] },
   L: { axis: "x", layer: -1, turns: 1, sideFaces: ["U", "F", "D", "B"] },
   "L'": { axis: "x", layer: -1, turns: -1, sideFaces: ["U", "F", "D", "B"] },
   F: { axis: "z", layer: 1, turns: -1, sideFaces: ["U", "R", "D", "L"] },
@@ -103,7 +102,6 @@ const SPECIAL_STEPS = {
   FOCUS_WHITE_UF_U: { label: "デイジーに入った白エッジを見つけます", focus: { coord: { x: 0, y: 1, z: 1 }, face: "U", viewBased: true } },
   FOCUS_WHITE_FR_R: { label: "中段右側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: 1 }, face: "R", viewBased: true } },
   FOCUS_WHITE_FR_F: { label: "中段左側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: 1 }, face: "F", viewBased: true } },
-  FOCUS_WHITE_UL_U: { label: "退避した白エッジを見つけます", focus: { coord: { x: -1, y: 1, z: 0 }, face: "U", viewBased: true } },
   FOCUS_WHITE_DR_R: { label: "下段右側の白エッジを見つけます", focus: { coord: { x: 1, y: -1, z: 0 }, face: "R", viewBased: true } },
   FOCUS_WHITE_DR_D: { label: "下段の下向き白エッジを見つけます", focus: { coord: { x: 1, y: -1, z: 0 }, face: "D", viewBased: true } },
   FOCUS_WHITE_BR_B: { label: "奥側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: -1 }, face: "B" } },
@@ -143,7 +141,7 @@ const MIDDLE_RIGHT_STICKERS = [
 const MIDDLE_RIGHT_OCCUPIED_STICKERS = [
   ...MIDDLE_RIGHT_STICKERS,
   { coord: { x: 0, y: 1, z: 1 }, face: "U", color: COLORS.U },
-  { coord: { x: 0, y: 1, z: 1 }, face: "F", color: COLORS.F },
+  { coord: { x: 0, y: 1, z: 1 }, face: "F", color: COLORS.L },
 ];
 
 const MIDDLE_LEFT_STICKERS = [
