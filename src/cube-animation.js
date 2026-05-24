@@ -89,16 +89,19 @@ const WHOLE_MOVE_DEFS = {
   "X'": { axis: "x", turns: 1 },
   Y: { axis: "y", turns: -1 },
   "Y'": { axis: "y", turns: 1 },
-  WU: { axis: "y", turns: -1 },
-  "WL'": { axis: "z", turns: 1 },
-  WL: { axis: "z", turns: -1 },
+  x: { axis: "x", turns: -1, viewAxis: true },
+  "x'": { axis: "x", turns: 1, viewAxis: true },
+  y: { axis: "y", turns: -1, viewAxis: true },
+  "y'": { axis: "y", turns: 1, viewAxis: true },
+  z: { axis: "z", turns: -1, viewAxis: true },
+  "z'": { axis: "z", turns: 1, viewAxis: true },
 };
 
 const SPECIAL_STEPS = {
   FOCUS_YELLOW: { label: "黄色センターを見つけます" },
   X_FIND_YELLOW: { label: "キューブ全体を回して黄色センターを見つけます", wholeMove: "X", focus: "yellow-center" },
-  FOCUS_WHITE_UR_R: { label: "上段の白エッジを見つけます", focus: { coord: { x: 1, y: 1, z: 0 }, face: "R" } },
-  FOCUS_WHITE_FR_R: { label: "中段右側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: 1 }, face: "R" } },
+  FOCUS_WHITE_UR_R: { label: "上段の白エッジを見つけます", focus: { coord: { x: 1, y: 1, z: 0 }, face: "R", viewBased: true } },
+  FOCUS_WHITE_FR_R: { label: "中段右側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: 1 }, face: "R", viewBased: true } },
   FOCUS_WHITE_BR_B: { label: "奥側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: -1 }, face: "B" } },
   FOCUS_WHITE_DB_D: { label: "下段奥側の白エッジを見つけます", focus: { coord: { x: 0, y: -1, z: -1 }, face: "D" } },
 };
@@ -220,6 +223,23 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     });
   }
 
+  async function animateViewRotation({ group, axis, angle, ms }) {
+    const axisVector = AXIS_VECTORS[axis].clone();
+    const start = performance.now();
+    let previousAngle = 0;
+    return new Promise(resolve => {
+      function frame(now) {
+        const t = Math.min(1, (now - start) / ms);
+        const nextAngle = angle * easeInOut(t);
+        group.rotateOnWorldAxis(axisVector, nextAngle - previousAngle);
+        previousAngle = nextAngle;
+        if (t < 1) requestAnimationFrame(frame);
+        else resolve();
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
   function makeFaceMaterial(color, opacity = 1) {
     return new THREE.MeshStandardMaterial({
       color,
@@ -274,6 +294,39 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       && cubie.userData.coord.y === coord.y
       && cubie.userData.coord.z === coord.z
     );
+  }
+
+  function roundCoord(vector) {
+    return {
+      x: Math.round(vector.x),
+      y: Math.round(vector.y),
+      z: Math.round(vector.z),
+    };
+  }
+
+  function faceFromNormal(normal) {
+    let bestFace = "U";
+    let bestDot = -Infinity;
+    for (const [face, faceNormal] of Object.entries(FACE_NORMALS)) {
+      const dot = normal.dot(faceNormal);
+      if (dot > bestDot) {
+        bestDot = dot;
+        bestFace = face;
+      }
+    }
+    return bestFace;
+  }
+
+  function resolveFocusTarget(target) {
+    if (!target.viewBased) return target;
+    const inverseRotation = cubeRoot.quaternion.clone().invert();
+    const localCoord = new THREE.Vector3(target.coord.x, target.coord.y, target.coord.z)
+      .applyQuaternion(inverseRotation);
+    const localNormal = FACE_NORMALS[target.face].clone().applyQuaternion(inverseRotation);
+    return {
+      coord: roundCoord(localCoord),
+      face: faceFromNormal(localNormal),
+    };
   }
 
   function resetDemoMaterials() {
@@ -581,9 +634,10 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       showYellowCenterFrame(true);
       return;
     }
-    const cubie = findCubieAt(target.coord);
+    const resolvedTarget = resolveFocusTarget(target);
+    const cubie = findCubieAt(resolvedTarget.coord);
     if (!cubie) return;
-    const frame = makeStickerFrame(cubie, target.face);
+    const frame = makeStickerFrame(cubie, resolvedTarget.face);
     cubeRoot.add(frame);
     focusFrames.push(frame);
   }
@@ -673,12 +727,16 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     removeArrows();
     setWholeView();
     if (animated) {
-      await animateRotation({
+      const animator = moveDef.viewAxis ? animateViewRotation : animateRotation;
+      await animator({
         group: cubeRoot,
         axis: moveDef.axis,
         angle: getMoveAngle(moveDef),
         ms: duration(BASE_TIMING.layerTurn),
       });
+    } else if (moveDef.viewAxis) {
+      const axisVector = AXIS_VECTORS[moveDef.axis].clone();
+      cubeRoot.rotateOnWorldAxis(axisVector, getMoveAngle(moveDef));
     } else {
       cubeRoot.rotation[moveDef.axis] += getMoveAngle(moveDef);
     }
