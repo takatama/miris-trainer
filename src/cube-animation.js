@@ -97,7 +97,9 @@ const WHOLE_MOVE_DEFS = {
 const SPECIAL_STEPS = {
   FOCUS_YELLOW: { label: "黄色センターを見つけます" },
   X_FIND_YELLOW: { label: "キューブ全体を回して黄色センターを見つけます", wholeMove: "X", focus: "yellow-center" },
+  FOCUS_WHITE_UR_U: { label: "上段の正しい白エッジを見つけます", focus: { coord: { x: 1, y: 1, z: 0 }, face: "U", viewBased: true } },
   FOCUS_WHITE_UR_R: { label: "上段の白エッジを見つけます", focus: { coord: { x: 1, y: 1, z: 0 }, face: "R", viewBased: true } },
+  FOCUS_WHITE_FR_U: { label: "デイジーに入った白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: 1 }, face: "U", viewBased: true } },
   FOCUS_WHITE_FR_R: { label: "中段右側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: 1 }, face: "R", viewBased: true } },
   FOCUS_WHITE_BR_B: { label: "奥側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: -1 }, face: "B" } },
   FOCUS_WHITE_DB_D: { label: "下段奥側の白エッジを見つけます", focus: { coord: { x: 0, y: -1, z: -1 }, face: "D" } },
@@ -113,6 +115,18 @@ const WHITE_EDGE_DISCOVERY_STICKERS = [
   { coord: { x: 1, y: 0, z: -1 }, face: "R", color: COLORS.R },
   { coord: { x: 0, y: -1, z: -1 }, face: "D", color: COLORS.U },
   { coord: { x: 0, y: -1, z: -1 }, face: "B", color: COLORS.L },
+];
+
+const TOP_WHITE_READY_STICKERS = [
+  { coord: { x: 0, y: 1, z: 0 }, face: "U", color: COLORS.D },
+  { coord: { x: 1, y: 1, z: 0 }, face: "U", color: COLORS.U },
+  { coord: { x: 1, y: 1, z: 0 }, face: "R", color: COLORS.R },
+];
+
+const TOP_WHITE_SIDE_STICKERS = [
+  { coord: { x: 0, y: 1, z: 0 }, face: "U", color: COLORS.D },
+  { coord: { x: 1, y: 1, z: 0 }, face: "R", color: COLORS.U },
+  { coord: { x: 1, y: 1, z: 0 }, face: "U", color: COLORS.R },
 ];
 
 const DAISY_GOAL_STICKERS = [
@@ -367,11 +381,13 @@ export function createMirisCubeAnimation({ container, onStateChange, preserveDra
 
   function applyDemoSetup() {
     resetDemoMaterials();
-    const stickers = demoSetup === "find-white-edges"
-      ? WHITE_EDGE_DISCOVERY_STICKERS
-      : demoSetup === "daisy-goal"
-        ? DAISY_GOAL_STICKERS
-        : [];
+    const demoStickers = {
+      "find-white-edges": WHITE_EDGE_DISCOVERY_STICKERS,
+      "daisy-goal": DAISY_GOAL_STICKERS,
+      "top-white-ready": TOP_WHITE_READY_STICKERS,
+      "top-white-side": TOP_WHITE_SIDE_STICKERS,
+    };
+    const stickers = demoStickers[demoSetup] || [];
     for (const sticker of stickers) {
       setDemoSticker(sticker.coord, sticker.face, sticker.color);
     }
@@ -394,7 +410,7 @@ export function createMirisCubeAnimation({ container, onStateChange, preserveDra
       if (colorMode === "centers" || colorMode === "yellow-center" || colorMode === "daisy-pieces") {
         const face = MATERIAL_FACE_ORDER[i];
         const isCenter = isCenterCubie(cubie.userData.coord);
-        const isDaisyDemo = demoSetup === "find-white-edges" || demoSetup === "daisy-goal";
+        const isDaisyDemo = ["find-white-edges", "daisy-goal", "top-white-ready", "top-white-side"].includes(demoSetup);
         const isYellowCenter = isDaisyDemo
           ? isCenter && face === "U" && cubie.userData.coord.y === 1
           : isCenter && face === "D" && cubie.userData.coord.y === -1;
@@ -881,7 +897,7 @@ export function createMirisCubeAnimation({ container, onStateChange, preserveDra
       emit();
     },
     setDemoSetup(nextSetup) {
-      demoSetup = ["find-white-edges", "daisy-goal"].includes(nextSetup) ? nextSetup : "default";
+      demoSetup = ["find-white-edges", "daisy-goal", "top-white-ready", "top-white-side"].includes(nextSetup) ? nextSetup : "default";
       createCubies();
       cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
       currentIndex = 0;
