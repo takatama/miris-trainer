@@ -64,6 +64,15 @@ const FACE_COORD_TESTS = {
   B: coord => coord.z === -1,
 };
 
+const FACE_MATERIAL_INDEX = {
+  R: 0,
+  L: 1,
+  U: 2,
+  D: 3,
+  F: 4,
+  B: 5,
+};
+
 const MOVE_DEFS = {
   U: { axis: "y", layer: 1, turns: -1, sideFaces: ["F", "R", "B", "L"] },
   "U'": { axis: "y", layer: 1, turns: 1, sideFaces: ["F", "R", "B", "L"] },
@@ -80,11 +89,18 @@ const WHOLE_MOVE_DEFS = {
   "X'": { axis: "x", turns: 1 },
   Y: { axis: "y", turns: -1 },
   "Y'": { axis: "y", turns: 1 },
+  WU: { axis: "y", turns: -1 },
+  "WL'": { axis: "z", turns: 1 },
+  WL: { axis: "z", turns: -1 },
 };
 
 const SPECIAL_STEPS = {
   FOCUS_YELLOW: { label: "黄色センターを見つけます" },
   X_FIND_YELLOW: { label: "キューブ全体を回して黄色センターを見つけます", wholeMove: "X", focus: "yellow-center" },
+  FOCUS_WHITE_UR_R: { label: "上段の白エッジを見つけます", focus: { coord: { x: 1, y: 1, z: 0 }, face: "R" } },
+  FOCUS_WHITE_FR_R: { label: "中段右側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: 1 }, face: "R" } },
+  FOCUS_WHITE_BR_B: { label: "奥側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: -1 }, face: "B" } },
+  FOCUS_WHITE_DB_D: { label: "下段奥側の白エッジを見つけます", focus: { coord: { x: 0, y: -1, z: -1 }, face: "D" } },
 };
 
 const MODES = {
@@ -243,11 +259,50 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
           mesh.position.set(x * STEP, y * STEP, z * STEP);
           mesh.userData.coord = { x, y, z };
           mesh.userData.originalMaterials = mesh.material.map(m => m.clone());
+          mesh.userData.demoMaterials = mesh.material.map(m => m.clone());
           cubeRoot.add(mesh);
           cubies.push(mesh);
         }
       }
     }
+    applyDemoSetup();
+  }
+
+  function findCubieAt(coord) {
+    return cubies.find(cubie =>
+      cubie.userData.coord.x === coord.x
+      && cubie.userData.coord.y === coord.y
+      && cubie.userData.coord.z === coord.z
+    );
+  }
+
+  function resetDemoMaterials() {
+    for (const cubie of cubies) {
+      cubie.userData.demoMaterials = cubie.userData.originalMaterials.map(material => material.clone());
+      cubie.userData.demoHighlightFaces = new Set();
+    }
+  }
+
+  function setDemoSticker(coord, face, color) {
+    const cubie = findCubieAt(coord);
+    const materialIndex = FACE_MATERIAL_INDEX[face];
+    if (!cubie || materialIndex === undefined) return;
+    cubie.userData.demoMaterials[materialIndex].color.setHex(color);
+    cubie.userData.demoHighlightFaces.add(face);
+  }
+
+  function applyDemoSetup() {
+    resetDemoMaterials();
+    if (demoSetup !== "find-white-edges") return;
+    setDemoSticker({ x: 0, y: 1, z: 0 }, "U", COLORS.D);
+    setDemoSticker({ x: 1, y: 1, z: 0 }, "R", COLORS.U);
+    setDemoSticker({ x: 1, y: 1, z: 0 }, "U", COLORS.B);
+    setDemoSticker({ x: 1, y: 0, z: 1 }, "R", COLORS.U);
+    setDemoSticker({ x: 1, y: 0, z: 1 }, "F", COLORS.F);
+    setDemoSticker({ x: 1, y: 0, z: -1 }, "B", COLORS.U);
+    setDemoSticker({ x: 1, y: 0, z: -1 }, "R", COLORS.R);
+    setDemoSticker({ x: 0, y: -1, z: -1 }, "D", COLORS.U);
+    setDemoSticker({ x: 0, y: -1, z: -1 }, "B", COLORS.L);
   }
 
   function getLayerCubies(moveDef) {
@@ -263,18 +318,23 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       if (colorMode === "centers" || colorMode === "yellow-center" || colorMode === "daisy-pieces") {
         const face = ["R", "L", "U", "D", "F", "B"][i];
         const isCenter = Math.abs(cubie.userData.coord.x) + Math.abs(cubie.userData.coord.y) + Math.abs(cubie.userData.coord.z) === 1;
-        const isYellowCenter = isCenter && face === "D" && cubie.userData.coord.y === -1;
+        const isYellowCenter = demoSetup === "find-white-edges"
+          ? isCenter && face === "U" && cubie.userData.coord.y === 1
+          : isCenter && face === "D" && cubie.userData.coord.y === -1;
         const isWhiteEdge = cubie.userData.coord.y === 1
           && Math.abs(cubie.userData.coord.x) + Math.abs(cubie.userData.coord.z) === 1
           && face === "U";
+        const isDemoSticker = demoSetup === "find-white-edges"
+          && cubie.userData.demoHighlightFaces?.has(face);
+        const shouldShowWhiteEdge = demoSetup === "find-white-edges" ? isDemoSticker : isWhiteEdge;
         const shouldShow = colorMode === "centers"
           ? isCenter && hasStickerOnFace(cubie.userData.coord, face)
           : colorMode === "yellow-center"
             ? isYellowCenter
-            : isYellowCenter || isWhiteEdge;
+            : isYellowCenter || shouldShowWhiteEdge;
 
         if (shouldShow) {
-          mat.color.copy(cubie.userData.originalMaterials[i].color);
+          mat.color.copy(cubie.userData.demoMaterials[i].color);
           mat.opacity = 1;
           mat.transparent = false;
         } else {
@@ -293,7 +353,7 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       if (muted) {
         setMaterialGray(mat, 1);
       } else {
-        mat.color.copy(cubie.userData.originalMaterials[i].color);
+        mat.color.copy(cubie.userData.demoMaterials[i].color);
         mat.opacity = 1;
         mat.transparent = false;
       }
@@ -514,14 +574,32 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     focusFrames.push(frame);
   }
 
-  async function blinkYellowCenterFrame() {
+  function showFocusFrame(target, visible = true) {
+    removeFocusFrames();
+    if (!visible) return;
+    if (target === "yellow-center") {
+      showYellowCenterFrame(true);
+      return;
+    }
+    const cubie = findCubieAt(target.coord);
+    if (!cubie) return;
+    const frame = makeStickerFrame(cubie, target.face);
+    cubeRoot.add(frame);
+    focusFrames.push(frame);
+  }
+
+  async function blinkFocusFrame(target) {
     setWholeView();
     for (let i = 0; i < 2; i++) {
-      showYellowCenterFrame(true);
+      showFocusFrame(target, true);
       await sleep(duration(BASE_TIMING.arrowOn));
-      showYellowCenterFrame(false);
+      showFocusFrame(target, false);
       await sleep(duration(BASE_TIMING.arrowOff));
     }
+  }
+
+  async function blinkYellowCenterFrame() {
+    await blinkFocusFrame("yellow-center");
   }
 
   function showArrows(moveName, visible = true) {
@@ -614,7 +692,9 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
         await rotateWholeCube(special.wholeMove, true);
         if (stopRequested) return false;
       }
-      await blinkYellowCenterFrame();
+      if (special.focus) {
+        await blinkFocusFrame(special.focus);
+      }
       return !stopRequested;
     }
 
@@ -718,6 +798,16 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       if (nextMove) previewMove(nextMove);
       emit();
     },
+    setDemoSetup(nextSetup) {
+      demoSetup = nextSetup === "find-white-edges" ? "find-white-edges" : "default";
+      createCubies();
+      cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
+      currentIndex = 0;
+      const nextMove = sequence[currentIndex];
+      if (nextMove) previewMove(nextMove);
+      else setWholeView();
+      emit();
+    },
     async play() {
       if (isPlaying) return;
       if (currentIndex >= sequence.length) {
@@ -741,8 +831,7 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
         setWholeView();
       } else {
         const nextMove = sequence[currentIndex];
-        setLayerHighlight(nextMove);
-        showArrows(nextMove, true);
+        previewMove(nextMove);
       }
       emit();
     },
