@@ -142,8 +142,8 @@ const MIDDLE_RIGHT_STICKERS = [
 
 const MIDDLE_RIGHT_OCCUPIED_STICKERS = [
   ...MIDDLE_RIGHT_STICKERS,
-  { coord: { x: -1, y: 1, z: 0 }, face: "U", color: COLORS.U },
-  { coord: { x: -1, y: 1, z: 0 }, face: "L", color: COLORS.L },
+  { coord: { x: 0, y: 1, z: 1 }, face: "U", color: COLORS.U },
+  { coord: { x: 0, y: 1, z: 1 }, face: "F", color: COLORS.F },
 ];
 
 const MIDDLE_LEFT_STICKERS = [
