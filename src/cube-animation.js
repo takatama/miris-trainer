@@ -49,6 +49,8 @@ const FACE_NORMALS = {
   L: new THREE.Vector3(-1, 0, 0),
 };
 
+const MATERIAL_FACE_ORDER = ["R", "L", "U", "D", "F", "B"];
+
 const AXIS_VECTORS = {
   x: new THREE.Vector3(1, 0, 0),
   y: new THREE.Vector3(0, 1, 0),
@@ -64,14 +66,9 @@ const FACE_COORD_TESTS = {
   B: coord => coord.z === -1,
 };
 
-const FACE_MATERIAL_INDEX = {
-  R: 0,
-  L: 1,
-  U: 2,
-  D: 3,
-  F: 4,
-  B: 5,
-};
+const FACE_MATERIAL_INDEX = Object.fromEntries(
+  MATERIAL_FACE_ORDER.map((face, index) => [face, index]),
+);
 
 const MOVE_DEFS = {
   U: { axis: "y", layer: 1, turns: -1, sideFaces: ["F", "R", "B", "L"] },
@@ -105,6 +102,18 @@ const SPECIAL_STEPS = {
   FOCUS_WHITE_BR_B: { label: "奥側の白エッジを見つけます", focus: { coord: { x: 1, y: 0, z: -1 }, face: "B" } },
   FOCUS_WHITE_DB_D: { label: "下段奥側の白エッジを見つけます", focus: { coord: { x: 0, y: -1, z: -1 }, face: "D" } },
 };
+
+const WHITE_EDGE_DISCOVERY_STICKERS = [
+  { coord: { x: 0, y: 1, z: 0 }, face: "U", color: COLORS.D },
+  { coord: { x: 1, y: 1, z: 0 }, face: "R", color: COLORS.U },
+  { coord: { x: 1, y: 1, z: 0 }, face: "U", color: COLORS.B },
+  { coord: { x: 1, y: 0, z: 1 }, face: "R", color: COLORS.U },
+  { coord: { x: 1, y: 0, z: 1 }, face: "F", color: COLORS.F },
+  { coord: { x: 1, y: 0, z: -1 }, face: "B", color: COLORS.U },
+  { coord: { x: 1, y: 0, z: -1 }, face: "R", color: COLORS.R },
+  { coord: { x: 0, y: -1, z: -1 }, face: "D", color: COLORS.U },
+  { coord: { x: 0, y: -1, z: -1 }, face: "B", color: COLORS.L },
+];
 
 const MODES = {
   right: {
@@ -347,15 +356,9 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
   function applyDemoSetup() {
     resetDemoMaterials();
     if (demoSetup !== "find-white-edges") return;
-    setDemoSticker({ x: 0, y: 1, z: 0 }, "U", COLORS.D);
-    setDemoSticker({ x: 1, y: 1, z: 0 }, "R", COLORS.U);
-    setDemoSticker({ x: 1, y: 1, z: 0 }, "U", COLORS.B);
-    setDemoSticker({ x: 1, y: 0, z: 1 }, "R", COLORS.U);
-    setDemoSticker({ x: 1, y: 0, z: 1 }, "F", COLORS.F);
-    setDemoSticker({ x: 1, y: 0, z: -1 }, "B", COLORS.U);
-    setDemoSticker({ x: 1, y: 0, z: -1 }, "R", COLORS.R);
-    setDemoSticker({ x: 0, y: -1, z: -1 }, "D", COLORS.U);
-    setDemoSticker({ x: 0, y: -1, z: -1 }, "B", COLORS.L);
+    for (const sticker of WHITE_EDGE_DISCOVERY_STICKERS) {
+      setDemoSticker(sticker.coord, sticker.face, sticker.color);
+    }
   }
 
   function getLayerCubies(moveDef) {
@@ -366,11 +369,15 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     return FACE_COORD_TESTS[face]?.(coord) ?? false;
   }
 
+  function isCenterCubie(coord) {
+    return Math.abs(coord.x) + Math.abs(coord.y) + Math.abs(coord.z) === 1;
+  }
+
   function setCubieMuted(cubie, muted, highlighted = false) {
     cubie.material.forEach((mat, i) => {
       if (colorMode === "centers" || colorMode === "yellow-center" || colorMode === "daisy-pieces") {
-        const face = ["R", "L", "U", "D", "F", "B"][i];
-        const isCenter = Math.abs(cubie.userData.coord.x) + Math.abs(cubie.userData.coord.y) + Math.abs(cubie.userData.coord.z) === 1;
+        const face = MATERIAL_FACE_ORDER[i];
+        const isCenter = isCenterCubie(cubie.userData.coord);
         const isYellowCenter = demoSetup === "find-white-edges"
           ? isCenter && face === "U" && cubie.userData.coord.y === 1
           : isCenter && face === "D" && cubie.userData.coord.y === -1;
