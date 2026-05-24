@@ -10,6 +10,7 @@ const state = {
   leftSixDone: false,
   visitedStages: new Set(),
   playedCards: new Set(),
+  thumbnailCache: new Map(),
   currentSequenceName: "",
   animation: null,
   animationState: null,
@@ -158,6 +159,7 @@ function renderChapterTree() {
         <em>${stage.goal?.title || stage.summary}</em>
       </span>
     `;
+    renderStageThumbnail(stageButton.querySelector(".chapter-goal-thumb"), stage.goal?.thumbnailSequence);
     stageButton.addEventListener("click", () => setStage(stage.id));
     group.appendChild(stageButton);
 
@@ -190,6 +192,38 @@ function renderChapterTree() {
 
     els.chapterTree.appendChild(group);
   });
+}
+
+function getRenderedThumbnail(sequenceName) {
+  if (!sequenceName) return "";
+  if (state.thumbnailCache.has(sequenceName)) {
+    return state.thumbnailCache.get(sequenceName);
+  }
+
+  const host = document.createElement("div");
+  host.className = "thumbnail-render-host";
+  host.setAttribute("aria-hidden", "true");
+  document.body.appendChild(host);
+
+  const thumbnailAnimation = createMirisAnimationAdapter({ container: host, preserveDrawingBuffer: true });
+  thumbnailAnimation.setSequence(sequenceName);
+  const dataUrl = thumbnailAnimation.toDataURL("image/png");
+  thumbnailAnimation.destroy();
+  host.remove();
+
+  state.thumbnailCache.set(sequenceName, dataUrl);
+  return dataUrl;
+}
+
+function renderStageThumbnail(container, sequenceName) {
+  if (!container || !sequenceName) return;
+  const src = getRenderedThumbnail(sequenceName);
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = "";
+  img.loading = "lazy";
+  container.classList.add("is-rendered-thumbnail");
+  container.replaceChildren(img);
 }
 
 function syncPracticeStateFromCard(card) {

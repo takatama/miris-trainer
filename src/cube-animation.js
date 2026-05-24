@@ -115,6 +115,18 @@ const WHITE_EDGE_DISCOVERY_STICKERS = [
   { coord: { x: 0, y: -1, z: -1 }, face: "B", color: COLORS.L },
 ];
 
+const DAISY_GOAL_STICKERS = [
+  { coord: { x: 0, y: 1, z: 0 }, face: "U", color: COLORS.D },
+  { coord: { x: 1, y: 1, z: 0 }, face: "U", color: COLORS.U },
+  { coord: { x: 1, y: 1, z: 0 }, face: "R", color: COLORS.R },
+  { coord: { x: -1, y: 1, z: 0 }, face: "U", color: COLORS.U },
+  { coord: { x: -1, y: 1, z: 0 }, face: "L", color: COLORS.L },
+  { coord: { x: 0, y: 1, z: 1 }, face: "U", color: COLORS.U },
+  { coord: { x: 0, y: 1, z: 1 }, face: "F", color: COLORS.F },
+  { coord: { x: 0, y: 1, z: -1 }, face: "U", color: COLORS.U },
+  { coord: { x: 0, y: 1, z: -1 }, face: "B", color: COLORS.B },
+];
+
 const MODES = {
   right: {
     label: "右手",
@@ -138,12 +150,12 @@ function easeInOut(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-export function createMirisCubeAnimation({ container, onStateChange } = {}) {
+export function createMirisCubeAnimation({ container, onStateChange, preserveDrawingBuffer = false } = {}) {
   if (!container) {
     throw new Error("MirIS cube animation needs a container element.");
   }
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
@@ -355,8 +367,12 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
 
   function applyDemoSetup() {
     resetDemoMaterials();
-    if (demoSetup !== "find-white-edges") return;
-    for (const sticker of WHITE_EDGE_DISCOVERY_STICKERS) {
+    const stickers = demoSetup === "find-white-edges"
+      ? WHITE_EDGE_DISCOVERY_STICKERS
+      : demoSetup === "daisy-goal"
+        ? DAISY_GOAL_STICKERS
+        : [];
+    for (const sticker of stickers) {
       setDemoSticker(sticker.coord, sticker.face, sticker.color);
     }
   }
@@ -378,15 +394,16 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       if (colorMode === "centers" || colorMode === "yellow-center" || colorMode === "daisy-pieces") {
         const face = MATERIAL_FACE_ORDER[i];
         const isCenter = isCenterCubie(cubie.userData.coord);
-        const isYellowCenter = demoSetup === "find-white-edges"
+        const isDaisyDemo = demoSetup === "find-white-edges" || demoSetup === "daisy-goal";
+        const isYellowCenter = isDaisyDemo
           ? isCenter && face === "U" && cubie.userData.coord.y === 1
           : isCenter && face === "D" && cubie.userData.coord.y === -1;
         const isWhiteEdge = cubie.userData.coord.y === 1
           && Math.abs(cubie.userData.coord.x) + Math.abs(cubie.userData.coord.z) === 1
           && face === "U";
-        const isDemoSticker = demoSetup === "find-white-edges"
+        const isDemoSticker = isDaisyDemo
           && cubie.userData.demoHighlightFaces?.has(face);
-        const shouldShowWhiteEdge = demoSetup === "find-white-edges" ? isDemoSticker : isWhiteEdge;
+        const shouldShowWhiteEdge = isDaisyDemo ? isDemoSticker : isWhiteEdge;
         const shouldShow = colorMode === "centers"
           ? isCenter && hasStickerOnFace(cubie.userData.coord, face)
           : colorMode === "yellow-center"
@@ -864,7 +881,7 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
       emit();
     },
     setDemoSetup(nextSetup) {
-      demoSetup = nextSetup === "find-white-edges" ? "find-white-edges" : "default";
+      demoSetup = ["find-white-edges", "daisy-goal"].includes(nextSetup) ? nextSetup : "default";
       createCubies();
       cubeRoot.rotation.set(0, MODES[mode].cubeY, 0);
       currentIndex = 0;
@@ -933,6 +950,11 @@ export function createMirisCubeAnimation({ container, onStateChange } = {}) {
     setSpeed(nextSpeed) {
       speed = Number.isFinite(Number(nextSpeed)) ? Number(nextSpeed) : 1;
       emit();
+    },
+    toDataURL(type = "image/png") {
+      resize();
+      renderer.render(scene, camera);
+      return renderer.domElement.toDataURL(type);
     },
     getState() {
       return {

@@ -429,11 +429,25 @@ button[aria-pressed="true"],
   min-height: 54px;
 }
 
+.thumbnail-render-host {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 180px;
+  height: 150px;
+  pointer-events: none;
+  visibility: hidden;
+}
+
 .chapter-goal-thumb,
 .goal-visual-like {
   background:
     linear-gradient(90deg, transparent 31%, #172033 31% 36%, transparent 36% 64%, #172033 64% 69%, transparent 69%),
     linear-gradient(0deg, transparent 31%, #172033 31% 36%, transparent 36% 64%, #172033 64% 69%, transparent 69%),
+    radial-gradient(circle at 50% 8%, #2563eb 0 5%, transparent 6%),
+    radial-gradient(circle at 92% 50%, #ef4444 0 5%, transparent 6%),
+    radial-gradient(circle at 50% 92%, #22c55e 0 5%, transparent 6%),
+    radial-gradient(circle at 8% 50%, #f97316 0 5%, transparent 6%),
     radial-gradient(circle at 50% 50%, #facc15 0 12%, transparent 13%),
     radial-gradient(circle at 50% 17%, #ffffff 0 10%, transparent 11%),
     radial-gradient(circle at 83% 50%, #ffffff 0 10%, transparent 11%),
@@ -441,6 +455,20 @@ button[aria-pressed="true"],
     radial-gradient(circle at 17% 50%, #ffffff 0 10%, transparent 11%),
     #f8fafc;
   box-shadow: inset 0 0 0 2px rgba(23, 32, 51, 0.14);
+}
+
+.chapter-goal-thumb.is-rendered-thumbnail {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #f8fafc;
+}
+
+.chapter-goal-thumb.is-rendered-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .chapter-goal-thumb,
