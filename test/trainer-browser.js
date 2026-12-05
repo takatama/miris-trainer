@@ -1,0 +1,279 @@
+import assert from "node:assert/strict";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+import { course, guides, practice, observation } from "../src/trainer/fixtures.js";
+
+const [site = "http://127.0.0.1:4173/", debug = "http://127.0.0.1:9333", output = "/tmp/miris-browser-test"] = process.argv.slice(2);
+await mkdir(output, { recursive: true });
+const targets = await fetch(new URL("/json/list", debug)).then(response => response.json());
+const tab = targets.find(target => target.type === "page");
+const browser = await fetch(new URL("/json/version", debug)).then(response => response.json());
+
+async function connect(target) {
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve, { once: true });
+    socket.addEventListener("error", reject, { once: true });
+  });
+  let sequence = 0;
+  const pending = new Map();
+  const events = [];
+  socket.addEventListener("message", event => {
+    const message = JSON.parse(event.data);
+    if (!message.id) {
+      events.push(message);
+      return;
+    }
+    const callbacks = pending.get(message.id);
+    if (!callbacks) return;
+    pending.delete(message.id);
+    clearTimeout(callbacks.timeout);
+    if (message.error) callbacks.reject(new Error(JSON.stringify(message.error)));
+    else callbacks.resolve(message.result);
+  });
+  function send(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const id = ++sequence;
+      const timeout = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`Chromium command timed out: ${method}`));
+      }, 10000);
+      pending.set(id, { resolve, reject, timeout });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  return { send, events, close: () => socket.close() };
+}
+
+const page = await connect(tab);
+const cdp = await connect(browser);
+const command = page.send;
+const evalPage = async expression => {
+  const result = await command("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+  return result.result.value;
+};
+
+async function until(condition, message, attempts = 80) {
+  for (let i = 0; i < attempts; i++) {
+    if (await condition()) return;
+    await pause(75);
+  }
+  assert.fail(message);
+}
+
+const locator = selector => `document.querySelector(${JSON.stringify(selector)})`;
+const click = async selector => evalPage(`${locator(selector)}.click()`);
+const read = async (selector, property = "textContent") => evalPage(property === "textContent" ? `{
+  const copy = ${locator(selector)}?.cloneNode(true);
+  copy?.querySelectorAll("rt").forEach(node => node.remove());
+  copy?.textContent;
+}` : `${locator(selector)}?.${property}`);
+const index = () => evalPage('Number(document.querySelector("[data-diagram]").dataset.index)');
+const select = async (selector, value) => evalPage(`{
+  const field = ${locator(selector)};
+  field.value = ${JSON.stringify(value)};
+  field.dispatchEvent(new Event("change",{bubbles:true}));
+}`);
+const capture = async name => {
+  await evalPage("new Promise(resolve => { window.scrollTo(0, 0); requestAnimationFrame(() => resolve()); })");
+  const result = await command("Page.captureScreenshot", { format: "png", fromSurface: true });
+  await writeFile(join(output, name + ".png"), Buffer.from(result.data, "base64"));
+};
+const go = async (hash, title) => {
+  await command("Page.navigate", { url: new URL(`ja/${hash}`, site).href });
+  await until(async () => (await read("h1")) === title && await evalPage(`document.querySelector("#trainer").dataset.route === ${JSON.stringify(hash)}`),
+    `画面が表示されません: ${hash}`);
+};
+async function tap(selector) {
+  const [x, y] = await evalPage(`{
+    const target = ${locator(selector)};
+    target.scrollIntoView({block:"center"});
+    const rect = target.getBoundingClientRect();
+    [rect.x + rect.width/2, rect.y + rect.height/2];
+  }`);
+  await command("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await command("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+async function size(width, height, mobile) {
+  await command("Emulation.setDeviceMetricsOverride", { width, height, mobile, deviceScaleFactor: 1 });
+  await command("Emulation.setTouchEmulationEnabled", { enabled: mobile });
+}
+async function checkWidth() {
+  assert.ok(await evalPage("document.documentElement.scrollWidth <= innerWidth"), "横スクロール");
+}
+const playerDiagram = "[data-diagram]";
+const moves = { back: "[data-action=back]", forward: "[data-action=forward]",
+  play: "[data-action=play]", reset: "[data-action=reset]", loop: "[data-action=loop]" };
+
+try {
+  await command("Page.enable");
+  await command("Runtime.enable");
+  await command("Page.addScriptToEvaluateOnNewDocument", { source: `
+    const originalContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type, ...parameters) {
+      return type.includes("webgl") ? null : originalContext.call(this, type, ...parameters);
+    };
+  ` });
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: output, eventsEnabled: true });
+  await size(1440, 1000, false);
+  await command("Page.navigate", { url: site });
+  await until(async () => await evalPage('location.pathname.endsWith("/ja/") && !!document.querySelector("h1")'), "ルートの日本語教材への移動");
+  await evalPage("localStorage.removeItem('miris-trainer-v1')");
+  await command("Page.navigate", { url: new URL("ja/index.html", site).href });
+  await until(async () => await evalPage('location.pathname.endsWith("/ja/index.html") && document.querySelector("#trainer")?.dataset.route === "#watch/1"'), "初めて開いたときは観戦を表示");
+  await go("#watch/1", "そろうまで見てみよう");
+  const movie = observation();
+  await checkWidth();
+  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.key);
+  assert.equal(await evalPage('document.querySelectorAll(".watch-rail [data-seek]:enabled").length'), 7);
+  await capture("desktop-observation");
+  const thirdStage = movie.stages[2];
+  await click(`.watch-rail [data-seek="${thirdStage.start}"]`);
+  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, thirdStage.start)).key);
+  assert.equal(await evalPage('Number(document.querySelector(".watch-rail [aria-current=step]").dataset.seek)'), thirdStage.start);
+  assert.equal(await read("[data-watch-source]", "href"), "https://cube.rider.biz/#thCE");
+  await click(moves.play);
+  await until(async () => await index() > thirdStage.start, "観戦を連続再生");
+  const seventhStage = movie.stages[6];
+  await click(`.watch-rail [data-seek="${seventhStage.start}"]`);
+  await until(async () => await index() > seventhStage.start, "再生を続けながら工程を移動");
+  await click(moves.play);
+  await size(390, 844, true);
+  await capture("mobile-observation");
+  await checkWidth();
+  await evalPage(`{
+    const forward = ${locator(moves.forward)};
+    for (let i = Number(${locator(playerDiagram)}.dataset.index); i < ${movie.moves.length}; i++) forward.click();
+  }`);
+  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves).key);
+  assert.equal(await read("[data-instruction]"), "全面完成");
+  await click("[data-watch-next]");
+  await until(async () => await read("#trainer", "dataset.route") === "#watch/2", "別のスクランブル");
+  assert.equal(await read(playerDiagram, "dataset.state"), observation(1).cube.key);
+
+  await size(1440, 1000, false);
+  await go("#basics/pieces", "キューブの基礎");
+  await capture("desktop-basics");
+  await go("#daisy/middle", course[0].title);
+  await click(moves.reset);
+  await checkWidth();
+  await capture("desktop-daisy");
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  const initialPath = await read(playerDiagram, "innerHTML");
+  await click(moves.play);
+  await until(async () => await index() === 0 && await read(playerDiagram, "innerHTML") !== initialPath, "3D回転の中間フレーム");
+  await click(moves.reset);
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+
+  await size(390, 844, true);
+  await go("#three-slots/corner-up", course[2].title);
+  await click(moves.reset);
+  await checkWidth();
+  assert.equal(await read("main .case-detail .original-link", "href"), "https://cube.rider.biz/#thCE");
+  assert.ok(await evalPage('document.querySelectorAll("main ruby rt").length > 8'));
+  await capture("mobile-step-3");
+  assert.ok(await evalPage('document.querySelector("[data-diagram] svg").getBoundingClientRect().bottom < document.querySelector("[data-instruction]").getBoundingClientRect().bottom'));
+  await tap(moves.forward);
+  await until(async () => await index() === 1, "タッチで1手進む");
+  assert.equal(await read(playerDiagram, "dataset.state"), course[2].cases.find(item => item.id === "corner-up").cube.turn("U2").key);
+  await click(moves.back);
+  assert.equal(await index(), 0);
+  await select("[data-view]", "bottom");
+  assert.ok(await evalPage('!!document.querySelector("[data-sticker=\\"D:D\\"]")'));
+  await click("[data-dim]");
+  assert.ok(await evalPage('!!document.querySelector("[data-diagram] [fill=\\"#8d9594\\"]")'));
+  await select("[data-speed]", ".72");
+  await click(moves.play);
+  await until(async () => await index() >= 1, "再生");
+  await click(moves.play);
+  const paused = await index();
+  await pause(550);
+  assert.equal(await index(), paused);
+  await click(moves.play);
+  await until(async () => await index() > paused, "一時停止からの再開");
+  await select("[data-case-select]", "#three-slots/pair-in-left");
+  await until(async () => await evalPage('location.hash === "#three-slots/pair-in-left" && document.querySelector("[data-diagram]")?.dataset.index === "0"'), "再生中の局面移動");
+  await click(moves.forward);
+  await command("Page.reload");
+  await until(async () => (await read("[data-count]"))?.startsWith("1 /"), "中断した局面と手数を復元");
+  await click(moves.reset);
+  assert.equal(await index(), 0);
+
+  await go("#daisy/middle", course[0].title);
+  await click(moves.reset);
+  await click(moves.loop);
+  await click(moves.play);
+  await until(async () => await index() === 1, "ループの1周目");
+  await until(async () => await index() === 0, "自動で同じ操作に戻る");
+  assert.equal(await evalPage("location.hash"), "#daisy/middle");
+  await click(moves.play);
+  await click(moves.loop);
+  await click(moves.reset);
+  await capture("mobile-daisy");
+
+  for (const width of [320, 390, 768, 1024]) {
+    await size(width, width < 500 ? 844 : 1000, width < 500);
+    for (const [section, examples, title] of [["basics", guides, "キューブの基礎"], ["practice", practice, "基本の回転手順"],
+      ...course.map(chapter => [chapter.id, width === 390 ? chapter.cases : chapter.cases.slice(0, 1), chapter.title])]) {
+      for (const example of examples) {
+        await go(`#${section}/${example.id}`, title);
+        await checkWidth();
+        const expected = example.cube.apply(example.moves).key;
+        await evalPage(`{
+          const next = ${locator(moves.forward)};
+          if (next) {
+            ${locator(moves.reset)}.click();
+            for (let i = 0; i < ${example.moves.length}; i++) next.click();
+          }
+        }`);
+        assert.equal(await read(playerDiagram, "dataset.state"), expected, example.id);
+      }
+    }
+  }
+
+  await size(390, 844, true);
+  await go("#review", "手元のキューブと見比べる");
+  await click('.review-entry:nth-child(5) summary');
+  await click('a[href="#yellow-alignment/opposite"]');
+  await until(async () => await read("h1") === course[4].title, "復習から局面への移動");
+  assert.ok(await evalPage('document.querySelectorAll(".comparison a").length === 2'));
+
+  for (const chapter of course) {
+    await go(`#${chapter.id}/goal`, chapter.title);
+    await click("[data-complete]");
+  }
+  await until(async () => await read("h1") === "全面完成、おめでとう！", "全ステップを完了");
+  assert.equal(await evalPage("JSON.parse(localStorage.getItem('miris-trainer-v1')).done.length"), 7);
+
+  for (const id of ["practice", ...course.map(chapter => chapter.id)]) {
+    await go(`#sheets/${id}`, "手順カード");
+    await checkWidth();
+    assert.ok((await read(".sheet-paper footer .original-link", "href")).startsWith("https://cube.rider.biz/#"));
+    await click("[data-download]");
+    await until(async () => (await read("[data-sheet-status]"))?.includes("保存を開始"), `PNG生成: ${id}`, 240);
+    await until(() => {
+      const download = cdp.events.find(item => item.method === "Browser.downloadWillBegin" &&
+        item.params.suggestedFilename === `miris-${id}.png`);
+      return download && cdp.events.some(item => item.method === "Browser.downloadProgress" &&
+        item.params.guid === download.params.guid && item.params.state === "completed");
+    }, `PNGダウンロード: ${id}`);
+    await until(async () => {
+      try {
+        return (await readFile(join(output, `miris-${id}.png`))).readUInt32BE(16) === 1080;
+      } catch { return false; }
+    }, `PNG保存: ${id}`);
+  }
+
+  await go("#sheets/daisy", "手順カード");
+  const pdf = await command("Page.printToPDF", { printBackground: true, preferCSSPageSize: true });
+  await writeFile(join(output, "miris-daisy.pdf"), Buffer.from(pdf.data, "base64"));
+  const exceptions = page.events.filter(message => message.method === "Runtime.exceptionThrown");
+  assert.deepEqual(exceptions, [], "ブラウザの実行時例外");
+  console.log("Chromium: 320/390/768/1024/1440px、観戦と工程移動、全教材例、タッチ、再開、完了、PNG 8件、PDF、WebGL無効で成功");
+} finally {
+  page.close();
+  cdp.close();
+}

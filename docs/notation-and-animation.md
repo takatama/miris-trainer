@@ -1,6 +1,6 @@
 # Notation And Animation Definitions
 
-This project uses standard Rubik's Cube notation as the base language for animation steps.
+This document records the original animation demo's notation and its fixed examples. The current Japanese course uses the engine's coordinates and rotation definition. Its supported face turns include half turns and the two-layer operations `Dw` and `Uw`. The current JSON history records focus as data attached to a decision, and records whole-cube regrips as separate operations. See [the engine design](miris-engine.md) and [the trainer design](trainer.md).
 
 ## Standard Moves
 

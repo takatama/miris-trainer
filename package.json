@@ -1,5 +1,5 @@
 {
-  "name": "miris-trainer",
+  "name": "my-first-cube-solve",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,8 +8,13 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "preview": "vite --host 127.0.0.1",
-    "check": "node --check src/app.js && node --check src/animation-adapter.js && node --check src/cube-animation.js && node --check src/lessons.js"
+    "preview": "vite preview --host 127.0.0.1",
+    "check": "node --check src/app.js && node --check src/animation-adapter.js && node --check src/cube-animation.js && node --check src/lessons.js",
+    "miris": "node scripts/miris.js",
+    "test": "node test/miris.test.js && node test/trainer.test.js",
+    "verify:miris": "node scripts/verify-miris.js",
+    "build": "vite build",
+    "test:browser": "node test/trainer-browser.js"
   },
   "devDependencies": {
     "vite": "^8.0.14"

@@ -1,109 +1,56 @@
-# MirIS Trainer
+# My First Cube Solve
 
-MirIS Trainer is a static learning app for Rubik's Cube beginners. The first version focuses on helping learners connect cube notation with physical layer movement, starting with the daisy, moving into the white cross, and practicing right-hand and left-hand inverse sexy moves.
+My First Cube Solve は、実物のルービックキューブで初めて全面完成を目指す人のための日本語教材です。Conrad Rider 氏の MirIS メソッドに沿って、基礎知識、右手と左手の基本回転、全7ステップを学べます。考案者に感謝します。本教材は独自制作の非公式日本語ガイドです。 [原典](https://cube.rider.biz/) [考案者の補足](https://www.speedsolving.com/threads/mirrored-inverse-sexy-method-miris.61629/)
 
-The app is intentionally not a solver. Its first goal is to help a learner say, "This layer moves this way," while holding a real cube.
+## 起動と公開
 
-## Audience
+Node.js 20.19 以上。端末で次のコマンドを実行します。
 
-- People who are new to the Rubik's Cube
-- Learners who are not comfortable with U / R / L notation yet
-- Teachers helping children or adult beginners
-- People who want to practice slowly with a real cube in hand
-
-## Learning Stages
-
-1. Daisy: learn why centers matter and how to collect white edges around the yellow center.
-2. Inverse Sexy Practice: practice right-hand `U R U' R'` and left-hand `U' L' U L`, including the 6-repeat mode that returns the cube to its starting state.
-3. White Cross And White Face Entry: connect the daisy and inverse sexy practice to the first white face ideas.
-
-## File Structure
-
-```text
-/
-  index.html
-  README.md
-  ja/
-    index.html
-  en/
-    index.html
-  src/
-    styles.css
-    app.js
-    lessons.js
-    animation-adapter.js
-    cube-animation.js
-    animation-demo.html
-  assets/
-    icons/
-```
-
-## Local Preview
-
-Install dependencies once:
-
-```bash
-npm install
-```
-
-Start the local static dev server:
-
-```bash
+```sh
+npm ci
 npm run dev
 ```
 
-Then open the URL shown in the terminal. The main app paths are:
+表示されたURLの `/ja/` を開きます。`/` も日本語教材に移動します。
 
-- Japanese app: `/ja/`
-- English placeholder: `/en/`
-
-You can also open `index.html` directly in a browser. The root page forwards to the Japanese app at `ja/index.html`.
-
-If you do not want to use npm, any small static server also works. For example, if Python is installed:
-
-```bash
-python -m http.server 8080
+```sh
+npm run build
+npm run preview
 ```
 
-Then open:
+最初に開く「観戦」では、スクランブルから全面完成までを同じ視点で追えます。「手元で解く」から、キューブの基礎や35の局面例を参照できます。チートシートは教材上部のタブで選び、PNGまたは印刷・PDFとして保存できます。
 
-- Japanese app: `http://localhost:8080/ja/`
-- English placeholder: `http://localhost:8080/en/`
+### Cloudflare Pages
 
-Commit messages, pull request titles, and pull request descriptions for this project should be written in English.
+**完成したビルドを直接アップロードする場合。** Cloudflareダッシュボードの **Workers & Pages → Create application → Get started → Drag and drop your files** で、`npm run build` が作った `dist` フォルダー、または `dist` の中身を圧縮したZIPをアップロードします。`index.html` がZIP直下にあることを確認し、**Deploy site** を選びます。公開後は `https://<プロジェクト名>.pages.dev/` が日本語教材へ移動します。すでにPagesでGit連携している場合は、次のGit連携手順を使います。 [Cloudflareの直接アップロード手順](https://developers.cloudflare.com/pages/get-started/direct-upload/#drag-and-drop)
 
-## Cloudflare Pages
+**GitHubから自動公開する場合。** 教材の変更をGitHubの公開対象ブランチへ反映し、**Workers & Pages → Create application → Continue to Pages → Import an existing Git repository** からリポジトリを選びます。既存のPagesプロジェクトを使う場合は、そのプロジェクトのビルド設定を下記に更新します。 [CloudflareのGit連携手順](https://developers.cloudflare.com/pages/get-started/git-integration/)
 
-1. Push this repository to GitHub.
-2. In Cloudflare Pages, create a new project connected to the GitHub repository.
-3. Use these build settings:
-   - Framework preset: None
-   - Build command: leave empty
-   - Build output directory: `/`
-4. Deploy the project.
+| 設定 | 値 |
+| --- | --- |
+| Production branch | 公開するブランチ（通常 `main`） |
+| Root directory | リポジトリ直下（既定） |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| Node.js | ビルド環境の `NODE_VERSION=22` |
 
-Cloudflare Pages does not need to run `npm run dev`. That script is only for local preview.
 
-The app URLs are:
+## 検証
 
-- `/ja/` for the Japanese app
-- `/en/` for the English placeholder
-- `/` redirects to `/ja/`
+```sh
+npm test
+npm run verify:miris -- --count 12000
+npm run miris -- scramble --seed 42
+npm run miris -- solve --seed 42 --json
+```
 
-## Existing Animation Code
+ブラウザ検証は、公開用ビルドの配信と Chromium のデバッグポートを用います。実行方法、教材の情報設計、原典との照合、検証結果は [教材の設計・検証記録](docs/trainer.md) を参照してください。回転エンジンとCLIの契約は [解法エンジンの設計](docs/miris-engine.md) にあります。
 
-The original prototype is kept at `src/animation-demo.html` as a reference.
+## 構成
 
-The app integration lives in:
+- `src/trainer/lessons.js` に教材の日本語、ケースと確認事項を定義
+- `src/trainer/fixtures.js` でエンジンの解法履歴から例を再現
+- `src/trainer/diagram.js` で学習画面とチートシートの図を描画
+- `src/engine/` にキューブの状態、回転と MirIS のルールを実装
 
-- `src/cube-animation.js`: the adapted cube renderer and playback engine
-- `src/animation-adapter.js`: the app-facing wrapper used by `src/app.js`
-
-The integration keeps the original animation responsibilities intact: 3D-style cube rendering, layer highlighting, grayed-out inactive layers, triangular direction indicators, and right/left inverse sexy sequences.
-
-## Future Plans
-
-- Cover all MirIS method steps
-- Add manual six-face cube input
-- Add camera recognition
-- Guide the learner from the current cube state
+コミットメッセージ、プルリクエストのタイトルと本文は英語で記載します。
