@@ -119,16 +119,38 @@ test("観戦用の全スクランブルが実際の履歴に従い、工程を�
   }
 });
 
-test("各回転は矢印を1本使い、スロット視点では隣接する側面が両方見える", () => {
+test("持ち替えには矢印、面の回転には三角形を表示し、裏側も見える", () => {
   const cube = new Cube();
   for (const view of ["front", "left", "back", "backRight", "bottom", "top"]) {
     for (const token of ["U", "R'", "F2", "D", "L2", "B'", "x", "y'", "z2", "Dw"]) {
       const markup = cubeSvg(cube, { view, token });
       assert.equal((markup.match(/data-direction=/g) ?? []).length, 1);
       assert.ok(!markup.includes("NaN"), `${view}/${token}`);
+      if (/^[xyz]/.test(token)) {
+        assert.ok(markup.includes('data-cue="regrip"'));
+        assert.ok(!markup.includes("<polygon"));
+      } else {
+        assert.ok(markup.includes(`data-target-face="${token[0]}"`));
+        assert.equal((markup.match(/<polygon/g) ?? []).length, 4);
+      }
       assert.ok(!cubeSvg(cube, { view, token, fraction: .25 }).includes("data-direction="));
     }
   }
+  const rear = cubeSvg(cube, { view: "front", token: "B" });
+  const reversed = cubeSvg(cube, { view: "front", token: "B'" });
+  assert.ok(rear.includes('data-target-face="B" data-cue-placement="inset"'));
+  assert.ok(!rear.includes('data-sticker="B:B"'));
+  assert.ok(cubeSvg(cube, { view: "back", token: "B" }).includes('data-cue-placement="surface"'));
+  assert.ok(cubeSvg(cube, { view: "front", token: "Dw" }).includes('data-target-face="D" data-cue-placement="inset"'));
+  const topTriangle = markup => {
+    const [tip, a, b] = [...markup.matchAll(/<polygon points="([^"]+)"/g)]
+      .map(match => match[1].split(" ").map(point => point.split(",").map(Number)))
+      .find(points => points.every(([, y]) => y < 31));
+    return tip[0] - (a[0] + b[0]) / 2;
+  };
+  assert.ok(topTriangle(rear) > 0);
+  assert.ok(topTriangle(reversed) < 0);
+
   for (const edge of ["FR", "RB", "BL", "LF"]) {
     const work = [edge, "D" + edge];
     const view = slotView(work);

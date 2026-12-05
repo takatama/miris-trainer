@@ -56,17 +56,12 @@ export function playerMarkup(example, saved) {
       <div class="player-options">
         <span data-count></span>
         <button class="quiet" type="button" data-action="loop" aria-pressed="${Boolean(saved?.loop)}">${icon("repeat")}<span>繰り返す</span></button>
-        <label class="speed-label"><span class="sr-only">再生速度</span><select data-speed>
-          <option value="1.35" ${saved?.speed === 1.35 ? "selected" : ""}>ゆっくり</option>
-          <option value="1" ${!saved?.speed || saved.speed === 1 ? "selected" : ""}>標準</option>
-          <option value=".72" ${saved?.speed === .72 ? "selected" : ""}>速め</option>
-        </select></label>
       </div>
     </div>` : ""}
   </article>`;
 }
 
-export function connectPlayer(container, example, saved, persist, onFrame) {
+export function connectPlayer(container, example, saved, persist, onFrame, getSpeed = () => 1) {
   const diagram = container.querySelector("[data-diagram]");
   const states = [example.cube];
   for (const token of example.moves) states.push(states.at(-1).turn(token));
@@ -75,16 +70,21 @@ export function connectPlayer(container, example, saved, persist, onFrame) {
   let view = container.querySelector("[data-view]").value;
   let dim = Boolean(saved?.dim);
   let loop = Boolean(saved?.loop);
-  let speed = saved?.speed ?? 1;
   let playing = false;
   let frame = 0;
   let elapsed = 0;
   let lastTime = 0;
   let resumeUntil = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const durationFor = () => (reduced.matches ? 420 : example.movie ? 790 : 1180) * speed;
+  const cueMs = 850;
+  const motionMs = example.movie ? 650 : 750;
+  const currentFraction = () => {
+    if (reduced.matches) return 0;
+    const t = Math.max(0, Math.min(1, (elapsed - cueMs) / motionMs));
+    return t * t * (3 - 2 * t);
+  };
   const action = name => container.querySelector(`[data-action="${name}"]`);
-  const save = () => persist({ index, camera: view, dim, loop, speed });
+  const save = () => persist({ index, camera: view, dim, loop });
   const draw = fraction => {
     const cube = states[index];
     const shot = example.frames?.[index];
@@ -98,7 +98,7 @@ export function connectPlayer(container, example, saved, persist, onFrame) {
   };
 
   function render() {
-    draw(0);
+    draw(currentFraction());
     const shot = example.frames?.[index];
     const label = container.querySelector("[data-slot-legend]");
     label.hidden = !example.workSlot && !diagram.querySelector("[data-work-slot]");
@@ -158,8 +158,8 @@ export function connectPlayer(container, example, saved, persist, onFrame) {
       lastTime = 0;
       render();
     }
-    const duration = durationFor();
-    if (lastTime) elapsed += now - lastTime;
+    const duration = cueMs + (reduced.matches ? 0 : motionMs);
+    if (lastTime) elapsed += (now - lastTime) * getSpeed();
     lastTime = now;
     if (elapsed >= duration) {
       index++;
@@ -168,14 +168,13 @@ export function connectPlayer(container, example, saved, persist, onFrame) {
       if (index === length) {
         if (!loop) stop();
         else {
-          resumeUntil = now + 670 * speed;
+          resumeUntil = now + 670 / getSpeed();
           lastTime = 0;
         }
       }
       render();
-    } else if (!reduced.matches && elapsed > duration * .30) {
-      const t = Math.min(1, (elapsed / duration - .30) / .70);
-      draw(t * t * (3 - 2 * t));
+    } else if (!reduced.matches && elapsed > cueMs) {
+      draw(currentFraction());
     }
     if (playing) frame = requestAnimationFrame(tick);
   }
@@ -184,10 +183,6 @@ export function connectPlayer(container, example, saved, persist, onFrame) {
     if (playing) {
       stop();
       render();
-      if (elapsed && !reduced.matches) {
-        const t = Math.max(0, (elapsed / durationFor() - .30) / .70);
-        draw(t * t * (3 - 2 * t));
-      }
       return;
     }
     if (index === length) {
@@ -214,10 +209,9 @@ export function connectPlayer(container, example, saved, persist, onFrame) {
   });
   container.addEventListener("change", event => {
     if (event.target.matches("[data-view]")) view = event.target.value;
-    if (event.target.matches("[data-speed]")) speed = Number(event.target.value);
     save();
     render();
   });
   render();
-  return { stop, seek: next => jump(next, playing) };
+  return { stop, pause: () => { if (playing) toggle(); }, seek: next => jump(next, playing) };
 }

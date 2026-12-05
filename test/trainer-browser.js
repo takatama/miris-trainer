@@ -164,7 +164,9 @@ try {
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   const initialPath = await read(playerDiagram, "innerHTML");
   await click(moves.play);
-  await until(async () => await index() === 0 && await read(playerDiagram, "innerHTML") !== initialPath, "3D回転の中間フレーム");
+  await pause(320);
+  assert.equal(await read(playerDiagram, "innerHTML"), initialPath, "予告中は三角形を表示して面を止める");
+  await until(async () => await index() === 0 && !(await evalPage('!!document.querySelector("[data-cue]")')), "3D回転の中間フレーム");
   await click(moves.reset);
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
 
@@ -185,7 +187,15 @@ try {
   assert.ok(await evalPage('!!document.querySelector("[data-sticker=\\"D:D\\"]")'));
   await click("[data-dim]");
   assert.ok(await evalPage('!!document.querySelector("[data-diagram] [fill=\\"#8d9594\\"]")'));
-  await select("[data-speed]", ".72");
+  assert.equal(await read("[data-cue=face]", "dataset.cuePlacement"), "inset");
+  assert.equal(await read("[data-cue=face]", "dataset.targetFace"), "U");
+  assert.equal(await evalPage('document.querySelectorAll("[data-cue=face] polygon").length'), 4);
+  await capture("mobile-hidden-face");
+  await tap("[data-open-settings]");
+  assert.ok(await evalPage('document.querySelector("[data-settings]").open'));
+  await select("[data-speed]", "1.25");
+  await click("[data-close-settings]");
+  assert.ok(!await evalPage('document.querySelector("[data-settings]").open'));
   await click(moves.play);
   await until(async () => await index() >= 1, "再生");
   await click(moves.play);
@@ -199,6 +209,9 @@ try {
   await click(moves.forward);
   await command("Page.reload");
   await until(async () => (await read("[data-count]"))?.startsWith("1 /"), "中断した局面と手数を復元");
+  await click("[data-open-settings]");
+  assert.equal(await read("[data-speed]", "value"), "1.25", "再生速度を別の局面と再読み込みで引き継ぐ");
+  await click("[data-close-settings]");
   await click(moves.reset);
   assert.equal(await index(), 0);
 

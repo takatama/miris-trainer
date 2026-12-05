@@ -56,43 +56,50 @@ function plate(project, center, tangent, vertical, radius, corner) {
   return `M${p(-q,-r)} L${p(q,-r)} Q${p(r,-r)} ${p(r,-q)} L${p(r,q)} Q${p(r,r)} ${p(q,r)} L${p(-q,r)} Q${p(-r,r)} ${p(-r,q)} L${p(-r,-q)} Q${p(-r,-r)} ${p(-q,-r)} Z`;
 }
 
-// One continuous cue per move. Its head follows the same rotation as the pieces.
-function turnArrow(project, camera, move, token) {
+function regripArrow(project, camera, move, token) {
   const axis = [0, 1, 2].map(i => Number(i === move.axis));
-  const axialFace = scale(axis, Math.sign(dot(camera, axis)));
-  const tipAngle = Math.sign(move.turns) * Math.PI / 2;
-  let points;
-  if (dot(camera, axialFace) > .33 && move.includes(axialFace) &&
-      (!token.includes("w") && !/^[xyz]/.test(token))) {
-    const near = unit(add(camera, scale(axialFace, -dot(camera, axialFace))));
-    const plane = scale(axialFace, 1.502);
-    const sweep = Math.abs(move.turns) === 2 ? 2.9 : 1.45;
-    points = Array.from({ length: 17 }, (_, i) => {
-      const angle = tipAngle / Math.abs(tipAngle) * sweep * (i / 16 - .5);
-      return add(plane, scale(rotatePoint(near, move.axis, angle), .98));
-    });
-  } else {
-    const normal = Object.values(faceNormals).reduce((best, face) =>
-      !dot(axis, face) && dot(camera, face) > dot(camera, best) ? face : best, [0, 0, 0]);
-    // Arrow along the visible side of the moving layer, with the same tangent
-    // as the first increment of the engine rotation.
-    const layers = [-1, 0, 1].filter(layer => move.includes(scale(axis, layer)));
-    const layer = layers.reduce((sum, value) => sum + value, 0) / layers.length;
-    const center = add(scale(normal, 1.502), scale(axis, layer));
-    const along = scale(cross(axis, normal), -Math.sign(move.turns));
-    points = [add(center, scale(along, -.78)), add(center, scale(along, .78))];
-  }
-  const screen = points.map(point => project(point).split(",").map(Number));
-  const tail = screen.slice(0, -1).map(point => point.join(","));
+  const normal = Object.values(faceNormals).reduce((best, face) =>
+    !dot(axis, face) && dot(camera, face) > dot(camera, best) ? face : best, [0, 0, 0]);
+  const center = scale(normal, 1.502);
+  const along = scale(cross(axis, normal), -Math.sign(move.turns));
+  const screen = [-.78, .78].map(step => project(add(center, scale(along, step))).split(",").map(Number));
   const end = screen.at(-1);
   const previous = screen.at(-2);
   const length = Math.hypot(end[0] - previous[0], end[1] - previous[1]);
   const heading = end.map((value, i) => (value - previous[i]) / length);
   const base = end.map((value, i) => value - 16 * heading[i]);
   const corners = [-1, 1].map(side => [base[0] - 8 * side * heading[1], base[1] + 8 * side * heading[0]]);
-  const line = `M${tail.join(" L")} L${base.join(",")}`;
+  const line = `M${previous.join(",")} L${base.join(",")}`;
   const head = `M${end.join(",")} L${corners[0].join(",")} L${corners[1].join(",")} Z`;
-  return `<g data-direction="${token}" aria-hidden="true"><path d="${line}" fill="none" stroke="#fffdf3" stroke-width="9" stroke-linecap="round"/><path d="${head}" fill="#fffdf3" stroke="#fffdf3" stroke-width="5" stroke-linejoin="round"/><path d="${line}" fill="none" stroke="#173d33" stroke-width="4.5" stroke-linecap="round"/><path d="${head}" fill="#173d33" stroke="#173d33" stroke-width="1.4" stroke-linejoin="round"/></g>`;
+  return `<g data-direction="${token}" data-cue="regrip" aria-hidden="true"><path d="${line}" fill="none" stroke="#fffdf3" stroke-width="9" stroke-linecap="round"/><path d="${head}" fill="#fffdf3" stroke="#fffdf3" stroke-width="5" stroke-linejoin="round"/><path d="${line}" fill="none" stroke="#173d33" stroke-width="4.5" stroke-linecap="round"/><path d="${head}" fill="#173d33" stroke="#173d33" stroke-width="1.4" stroke-linejoin="round"/></g>`;
+}
+
+const faceNames = { U: "上面", D: "下面", F: "正面", B: "背面", R: "右面", L: "左面" };
+
+function faceCue(cube, project, camera, move, token) {
+  const face = token[0];
+  const normal = faceNormals[face];
+  const axis = [0, 1, 2].map(i => Number(i === move.axis));
+  const hidden = dot(normal, camera) < .28;
+  const stickers = stickerGeometry.filter(sticker => sticker.face === face);
+  const right = normal[1] ? [1, 0, 0] : cross([0, 1, 0], normal);
+  const up = cross(normal, right);
+  const inset = point => `${number(49 + 19 * dot(point, right))},${number(45 - 19 * dot(point, up))}`;
+  const projectCue = hidden ? inset : project;
+  const triangles = stickers.filter(sticker => sticker.position.length === 2).map(({ point }) => {
+    const center = add(point, scale(normal, .502));
+    const direction = unit(scale(cross(axis, point), -Math.sign(move.turns)));
+    const wing = cross(normal, direction);
+    const tip = projectCue(add(center, scale(direction, .31)));
+    const base = add(center, scale(direction, -.20));
+    const corners = [-.21, .21].map(side => projectCue(add(base, scale(wing, side))));
+    return `<polygon points="${tip} ${corners.join(" ")}" fill="#173d33" stroke="#fffdf3" stroke-width="${hidden ? 1.25 : 2.7}" stroke-linejoin="round"/>`;
+  }).join("");
+  const panel = hidden ? `<rect x="10" y="10" width="78" height="84" rx="8" fill="#fffdf3" stroke="#b1c6b8"/>
+    <rect x="20" y="16" width="58" height="58" rx="4" fill="#29302d"/>
+    ${stickers.map(({ position, point }) => `<path d="${plate(inset, point, right, up, .438, .10)}" fill="${palette[cube.sticker(position, face)]}"/>`).join("")}
+    <text x="49" y="87" text-anchor="middle" fill="#173d33" font-family="sans-serif" font-size="10" font-weight="700">${faceNames[face]}</text>` : "";
+  return `<g data-direction="${token}" data-cue="face" data-target-face="${face}" data-cue-placement="${hidden ? "inset" : "surface"}">${panel}${triangles}</g>`;
 }
 
 export function slotView(positions, fallback = "front") {
@@ -143,6 +150,7 @@ export function cubeSvg(cube, {
   }
   planes.sort((a, b) => a.depth - b.depth);
   const shade = shadow && view !== "top" ? '<ellipse cx="180" cy="267" rx="98" ry="12" fill="#40402d" opacity=".08"/><ellipse cx="180" cy="267" rx="73" ry="7" fill="#40402d" opacity=".06"/>' : "";
-  const arrow = move && !fraction ? turnArrow(project, camera, move, token) : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 295" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${arrow}</svg>`;
+  const cue = !move || fraction ? "" : /^[xyz]/.test(token) ?
+    regripArrow(project, camera, move, token) : faceCue(cube, project, camera, move, token);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 295" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}</svg>`;
 }

@@ -80,7 +80,7 @@ main:focus { outline: 0; }
 .section-label .icon { height: 17px; width: 17px; }
 .view-label { display: flex; align-items: center; gap: 3px; padding: 2px 5px 2px 8px; border: 1px solid #dce3d7; border-radius: 6px; color: #51645a; }
 .view-label .icon { width: 15px; height: 15px; }
-.view-label select, .speed-label select { border: 0; background: transparent; min-height: 28px; font-size: 11px; padding: 0 2px; cursor: pointer; }
+.view-label select { border: 0; background: transparent; min-height: 28px; font-size: 11px; padding: 0 2px; cursor: pointer; }
 .cube-stage { isolation: isolate; position: relative; min-height: 278px; display: grid; place-items: center; overflow: hidden;
   background-color: #ebefe3; background-image: radial-gradient(ellipse at 50% 41%, #f6f4e6 0, #eef0e4a0 46%, #e3ebe1c0 100%), linear-gradient(#a8bcac42 1px,transparent 1px),linear-gradient(90deg,#a8bcac42 1px,transparent 1px);
   background-size: auto, 22px 22px, 22px 22px; background-position: center; border-block: 1px solid #e0e6d8;
@@ -107,12 +107,11 @@ main:focus { outline: 0; }
 .square .icon { width: 17px; height: 17px; }
 .play-button, .primary-button { background: var(--green); color: #fffdf2; border: 1px solid var(--green); padding: 8px 15px; }
 .play-button:hover, .primary-button:hover { background: var(--green-dark); }
-.player-options { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 9px; color: var(--muted); margin-top: 6px; font-size: 11px; }
+.player-options { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 9px; color: var(--muted); margin-top: 6px; font-size: 11px; }
 .player-options [data-count] { font-variant-numeric: tabular-nums; }
 .quiet { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 3px 6px; border: 0; background: transparent; border-radius: 5px; font-weight: 640; font-size: 11px; }
 .quiet .icon { width: 14px; height: 14px; }
 .quiet[aria-pressed="true"] { color: var(--green-dark); background: var(--wash); }
-.speed-label { border-left: 1px solid #e3e8da; padding-left: 6px; }
 .case-panel { padding: 15px 15px 13px; }
 .case-head { margin-bottom: 12px; }
 .case-head h2 { font-size: clamp(17px, 1.7vw, 23px); font-weight: 850; letter-spacing: -.055em; margin: 7px 0 6px; }
@@ -208,7 +207,6 @@ main:focus { outline: 0; }
   .site-footer { padding-inline: 24px; }
 }
 @media (max-width: 880px) {
-  .site-bar { grid-template-columns: 1fr auto; }
 
   .shell-course { grid-template-columns: 1fr; gap: 13px; }
   .sidebar { display: none; }
@@ -249,7 +247,7 @@ main:focus { outline: 0; }
   .move-detail span { font-size: 11px; }
   .player-actions { padding-top: 7px; grid-template-columns: 46px minmax(0, 1fr) 46px 46px; }
   .player-options { margin-top: 1px; }
-  .player-options .quiet, .speed-label select { min-height: 40px; }
+  .player-options .quiet { min-height: 40px; }
   .case-panel { padding: 11px; }
   .case-head { margin-bottom: 9px; }
   .case-head h2 { font-size: 19px; margin-block: 4px; }
@@ -356,3 +354,31 @@ rt { font-size: .57em; font-weight: 500; }
 @media print {
   .print-source { display: inline; }
 }
+
+
+.settings-trigger {
+  justify-self: end;
+  min-height: 42px;
+  padding: 4px 10px;
+  border: 1px solid var(--light);
+  border-radius: 8px;
+  color: var(--green-dark);
+  background: var(--card);
+  font-size: 13px;
+  font-weight: 700;
+}
+.settings-trigger:hover { background: var(--wash); }
+.settings-dialog {
+  width: min(340px, calc(100% - 32px));
+  padding: 18px;
+  border: 1px solid var(--light);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+}
+.settings-dialog::backdrop { background: #20352e71; }
+.settings-dialog h2 { font-size: 20px; }
+.settings-speed { display: grid; gap: 4px; margin: 14px 0; font-weight: 700; }
+.settings-speed select { min-height: 44px; border: 1px solid var(--light); border-radius: 7px; padding: 5px 8px; background: var(--paper); }
+.settings-dialog form { display: flex; justify-content: end; }
+@media (max-width: 650px) { .settings-trigger { order: -1; margin-left: auto; } .site-bar .brand { order: -2; } }

@@ -21,6 +21,9 @@ const introPath = "#basics/pieces";
 const startPath = "#daisy/middle";
 const basicPaths = { basics: guides, practice };
 let cleanup;
+let pausePlayer;
+const speeds = new Map([[.5, "ゆっくり"], [.75, "少しゆっくり"], [1, "標準"], [1.25, "速め"]]);
+const playbackSpeed = () => speeds.has(progress.playbackSpeed) ? progress.playbackSpeed : 1;
 let previousSection;
 let navigationSource;
 
@@ -52,7 +55,19 @@ function header(mode) {
     <nav aria-label="利用方法" class="top-nav">
       ${nav.map(([url, name, graphic, id]) => `<a href="${url}" ${mode === id ? 'aria-current="page"' : ""}>${icon(graphic)}<span>${ruby(name)}</span></a>`).join("")}
     </nav>
+    <button class="settings-trigger" type="button" data-open-settings aria-haspopup="dialog">${ruby("設定")}</button>
   </div></header>`;
+}
+
+function playbackSettings() {
+  return `<dialog class="settings-dialog" aria-labelledby="settings-title" data-settings>
+    <h2 id="settings-title">${ruby("設定")}</h2>
+    <label class="settings-speed">${ruby("再生速度")}<select data-speed>
+      ${[...speeds].map(([value, label]) =>
+        `<option value="${value}" ${value === playbackSpeed() ? "selected" : ""}>${label}（${value}×）</option>`).join("")}
+    </select></label>
+    <form method="dialog"><button type="submit" class="primary-button" data-close-settings>${ruby("閉じる")}</button></form>
+  </dialog>`;
 }
 
 function sideItem(url, label, active, marker, complete = false) {
@@ -261,6 +276,7 @@ function completed() {
 function render() {
   cleanup?.();
   cleanup = undefined;
+  pausePlayer = undefined;
   const { section, detail, chapter } = route();
   let content;
   let selected;
@@ -300,7 +316,7 @@ function render() {
     <div class="shell ${learn ? "shell-course" : "shell-index"}">
       ${learn ? sidebar(section, chapter) : ""}
       <main id="lesson-content" tabindex="-1">${content}</main>
-    </div>${footer()}`;
+    </div>${footer()}${playbackSettings()}`;
   if (selected) {
     const rail = root.querySelector(".watch-rail");
     const markers = rail ? [...rail.querySelectorAll("[data-seek]")] : [];
@@ -319,8 +335,9 @@ function render() {
     const player = connectPlayer(root.querySelector(".player"), selected, saved, value => {
       progress.players[routingKey] = value;
       save();
-    }, update);
+    }, update, playbackSpeed);
     cleanup = player.stop;
+    pausePlayer = player.pause;
     rail?.addEventListener("click", event => {
       const destination = event.target.closest("[data-seek]");
       if (destination) {
@@ -343,6 +360,11 @@ function render() {
 }
 
 root.addEventListener("click", event => {
+  if (event.target.closest("[data-open-settings]")) {
+    pausePlayer?.();
+    root.querySelector("[data-settings]").showModal();
+    return;
+  }
   const button = event.target.closest("[data-complete]");
   if (button) {
     const chapter = course.find(item => item.id === button.dataset.complete);
@@ -366,6 +388,10 @@ root.addEventListener("click", event => {
   }
 });
 root.addEventListener("change", event => {
+  if (event.target.matches("[data-speed]")) {
+    progress.playbackSpeed = Number(event.target.value);
+    save();
+  }
   if (event.target.matches("[data-chapters], [data-case-select]")) location.hash = event.target.value;
 });
 window.addEventListener("hashchange", () => {
