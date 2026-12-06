@@ -1,5 +1,5 @@
 import { IS, MIRIS, operation } from "../engine/cube.js";
-import { cubeSvg, orbitView, regripView, slotView, teachingViews } from "./diagram.js";
+import { cubeSvg, orbitView, slotView, teachingViews } from "./diagram.js";
 import { focusedPositions, observationScene, observationWords, slotCaption, workPositions } from "./fixtures.js";
 import { icon } from "./ui.js";
 import { ruby } from "./reading.js";
@@ -94,6 +94,12 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   const states = [example.cube];
   for (const token of example.moves) states.push(states.at(-1).turn(token));
   const length = example.moves.length;
+  const isFramingTurn = index => example.frames?.[index]?.step === "three-slots" &&
+    example.moves[index]?.startsWith("y");
+  const visibleCounts = [0];
+  for (let i = 0; i < length; i++) {
+    visibleCounts.push(visibleCounts.at(-1) + Number(!isFramingTurn(i)));
+  }
   const repetitions = repetitionFrames(example);
   const scenes = new Map();
   if (example.movie) {
@@ -134,6 +140,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   let resumeUntil = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   function timing() {
+    if (isFramingTurn(index)) return { cue: 0, motion: 0 };
     const group = repetitions[index];
     if (group && (example.movie || example.step)) {
       return { cue: index === group.start ? 1300 : 0, motion: 240 };
@@ -145,6 +152,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   const currentFraction = () => {
     if (reduced.matches) return 0;
     const { cue, motion } = timing();
+    if (!motion) return 0;
     const t = Math.max(0, Math.min(1, (elapsed - cue) / motion));
     return ease(t);
   };
@@ -212,8 +220,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const destinationView = destinationShown && alternate;
     const camera = example.movie ? (slotLesson ? slotView(work) : (destinationView || angles?.[0]) ?? "front") :
       view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
-    const currentView = example.movie ? watchCamera(camera) : camera;
-    const drawView = slotLesson && fraction && token?.startsWith("y") ? regripView(currentView, token, fraction) : currentView;
+    const drawView = example.movie ? watchCamera(camera) : camera;
     const showCue = example.movie ? playing && !orbitFrame && timing().cue > 0 : !playing || timing().cue > 0;
     const previewing = !playing && !elapsed && !orbitFrame;
     waitingForDestination = Boolean(previewing && alternate && !destinationShown);
@@ -235,7 +242,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       annotations?.focusStickers;
     const options = { focus: positions, dim, work, focusStickers,
       destination, previewDestination, slotPreview, shadow: !example.movie };
-    diagram.innerHTML = cubeSvg(cube, { ...options, view: drawView, token, fraction, showCue });
+    diagram.innerHTML = cubeSvg(cube, { ...options, view: drawView, token: isFramingTurn(index) ? undefined : token, fraction, showCue });
     diagram.dataset.state = cube.key;
     diagram.dataset.index = index;
     if (full && example.movie) {
@@ -297,7 +304,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       caption.innerHTML = instruction;
     }
     if (!example.movie) container.querySelector("[data-notation]").textContent = token ?? "✓";
-    container.querySelector("[data-count]").textContent = `${index} / ${length} 手`;
+    container.querySelector("[data-count]").textContent = `${visibleCounts[index]} / ${visibleCounts[length]} 手`;
     action("back").disabled = index === 0;
     action("forward").disabled = index === length;
     let playLabel = index === length ? "もう一度再生" : "再生";
@@ -322,7 +329,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const high = Math.max(from, to);
     const shot = example.frames?.[from];
     if (shot?.step !== "three-slots" || example.frames[to] !== shot ||
-        !example.moves.slice(low, high).some(token => token.startsWith("y"))) return;
+        !example.moves.slice(low, high).some((_, offset) => isFramingTurn(low + offset))) return;
     const { work } = observationScene(states[to], shot, false);
     cancelAnimationFrame(orbitFrame);
     orbitFrame = 0;
@@ -339,6 +346,16 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     if (index === example.actionStarts?.[index]) previewStart = undefined;
     save();
     render();
+  }
+
+  function step(direction) {
+    let cursor = index;
+    if (direction > 0) {
+      while (isFramingTurn(cursor)) cursor++;
+    }
+    cursor += direction;
+    while (isFramingTurn(cursor)) cursor += direction;
+    jump(cursor);
   }
 
   function tick(now) {
@@ -411,7 +428,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       save();
       render();
     }
-    const actions = { back: () => jump(index - 1), forward: () => jump(index + 1),
+    const actions = { back: () => step(-1), forward: () => step(1),
       reset: () => jump(0), play: toggle, loop: () => { loop = !loop; save(); render(); } };
     actions[button.dataset.action]?.();
   });

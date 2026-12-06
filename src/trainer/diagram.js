@@ -143,11 +143,6 @@ export function teachingViews(items, work = []) {
 
 const cameraVector = view => Array.isArray(view) ? view : cameras[view] ?? cameras.front;
 
-export function regripView(view, token, fraction) {
-  const { axis, turns } = moveGeometry(token);
-  return rotatePoint(cameraVector(view), axis, turns * Math.PI / 2 * fraction);
-}
-
 export function orbitView(from, to, fraction) {
   const angles = view => {
     const [x, y, z] = cameraVector(view);
