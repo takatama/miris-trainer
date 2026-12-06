@@ -70,13 +70,13 @@ export function playerMarkup(example, saved) {
       <div class="move-detail"><div data-instruction aria-live="polite"></div>${example.movie ? "" : '<div class="move-badge" data-notation></div>'}</div>
       <div class="player-actions">
         <button type="button" class="square" data-action="back" aria-label="1手戻る" title="1手戻る">${icon("skipBack")}</button>
-        <button type="button" class="play-button" data-action="play">${icon("play")}<span>再生</span></button>
+        <button type="button" class="play-button" data-action="play">${icon("play")}<span>${example.movie ? ruby("この動きを見る") : "再生"}</span></button>
         <button type="button" class="square" data-action="forward" aria-label="1手進む" title="1手進む">${icon("skipNext")}</button>
         <button type="button" class="square" data-action="reset" aria-label="最初に戻る" title="最初に戻る">${icon("reset")}</button>
       </div>
       <div class="player-options">
         <span data-count></span>
-        <button class="quiet" type="button" data-action="loop" aria-pressed="${Boolean(saved?.loop)}">${icon("repeat")}<span>繰り返す</span></button>
+        ${example.movie ? "" : `<button class="quiet" type="button" data-action="loop" aria-pressed="${Boolean(saved?.loop)}">${icon("repeat")}<span>繰り返す</span></button>`}
       </div>
     </div>` : ""}
   </article>`;
@@ -91,7 +91,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   let index = Math.max(0, Math.min(length, Math.trunc(saved?.index) || 0));
   let view = container.querySelector("[data-view]").value;
   let dim = Boolean(saved?.dim);
-  let loop = Boolean(saved?.loop);
+  let loop = !example.movie && Boolean(saved?.loop);
   let playing = false;
   let frame = 0;
   let elapsed = 0;
@@ -163,8 +163,12 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     container.querySelector("[data-count]").textContent = `${index} / ${length} 手`;
     action("back").disabled = index === 0;
     action("forward").disabled = index === length;
-    action("play").innerHTML = `${icon(playing ? "pause" : "play")}<span>${playing ? "一時停止" : index === length ? "もう一度再生" : "再生"}</span>`;
-    action("loop").setAttribute("aria-pressed", String(loop));
+    let playLabel = index === length ? "もう一度再生" : "再生";
+    if (example.movie) playLabel = index === length ? "最初に戻る" : elapsed ? "続きを見る" : "この動きを見る";
+    if (playing) playLabel = "一時停止";
+    const playIcon = playing ? "pause" : example.movie && index === length ? "reset" : "play";
+    action("play").innerHTML = `${icon(playIcon)}<span>${example.movie ? ruby(playLabel) : playLabel}</span>`;
+    action("loop")?.setAttribute("aria-pressed", String(loop));
     container.querySelector("[data-dim]").setAttribute("aria-pressed", String(dim));
   }
 
@@ -175,13 +179,12 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     resumeUntil = 0;
   }
 
-  function jump(next, continuePlaying = false) {
+  function jump(next) {
     stop();
     elapsed = 0;
     index = Math.max(0, Math.min(length, next));
     save();
     render();
-    if (continuePlaying && index < length) toggle();
   }
 
   function tick(now) {
@@ -204,7 +207,10 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       index++;
       elapsed = 0;
       save();
-      if (index === length) {
+      // Each observation frame points to the engine decision whose operation it animates.
+      if (example.movie && example.frames[index] !== example.frames[index - 1]) {
+        stop();
+      } else if (index === length) {
         if (!loop) stop();
         else {
           resumeUntil = now + 670 / getSpeed();
@@ -225,6 +231,10 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       return;
     }
     if (index === length) {
+      if (example.movie) {
+        jump(0);
+        return;
+      }
       index = 0;
       elapsed = 0;
       save();
@@ -252,5 +262,5 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     render();
   });
   render();
-  return { stop, pause: () => { if (playing) toggle(); }, seek: next => jump(next, playing) };
+  return { stop, pause: () => { if (playing) toggle(); }, seek: jump };
 }

@@ -241,7 +241,7 @@ function basicsLesson(section, selected, saved) {
 function watchPage(movie, saved, number) {
   const next = number % observationCount + 1;
   const tokens = movie.source.split(" ").map(token => token.replace("'", "′")).join(" ");
-  return `${hero("", "そろうまで見てみよう", "MirISで、はじめての6面。次はどこを回すかな？")}
+  return `${hero("", "そろうまで見てみよう", "説明を読んだら「この動きを見る」を押そう。")}
     <div class="watch-grid">
       ${playerMarkup(movie, saved)}
       <aside class="watch-rail" aria-label="観戦するステップ">
