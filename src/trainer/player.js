@@ -52,19 +52,19 @@ export function repetitionFrames({ moves, frames }) {
 
 export function playerMarkup(example, saved) {
   const n = example.moves.length;
-  const initialView = example.workSlot ? slotView(workPositions(example.cube, example.workSlot), example.view) : example.view;
-  const useView = saved?.camera ?? initialView ?? "front";
+  const hasSlotView = example.workSlot || example.movie;
+  const useView = saved?.cameraOverride ?? (hasSlotView ? "slot" : saved?.camera ?? example.view ?? "front");
   return `<article class="player panel ${example.movie ? "movie-player" : ""}" aria-label="キューブの操作見本">
     <div class="cube-stage">
       <div class="player-tools">
         <label class="view-label">${icon("eye")}<span class="sr-only">図を見る方向</span>
-          <select data-view>${Object.entries((example.workSlot || example.movie) ? { ...views, slot: "スロット側" } : views).map(([value, name]) =>
+          <select data-view>${Object.entries(hasSlotView ? { slot: "スロットを中央に", ...views } : views).map(([value, name]) =>
             `<option value="${value}" ${useView === value ? "selected" : ""}>${name}</option>`).join("")}</select>
         </label>
         ${n ? `<button type="button" class="dim-control" data-dim aria-pressed="${Boolean(saved?.dim)}" aria-label="動かす層を強調" title="動かす層を強調">${icon("layers")}</button>` : ""}
       </div>
       <div class="cube-art" data-diagram></div>
-      <div class="cube-legend"><span data-slot-legend hidden><i class="legend-work"></i>${ruby(example.slotLabel ?? "作業用スロット")}</span></div>
+      <div class="cube-legend"><span data-slot-legend hidden><i class="legend-work"></i>${ruby("作業用スロット")}</span></div>
     </div>
     ${n ? `<div class="player-body">
       <div class="move-detail"><div data-instruction aria-live="polite"></div>${example.movie ? "" : '<div class="move-badge" data-notation></div>'}</div>
@@ -90,6 +90,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   const repetitions = repetitionFrames(example);
   let index = Math.max(0, Math.min(length, Math.trunc(saved?.index) || 0));
   let view = container.querySelector("[data-view]").value;
+  let cameraOverride = saved?.cameraOverride ?? (example.workSlot || example.movie ? undefined : saved?.camera);
+  let viewAtStart = index;
   let dim = Boolean(saved?.dim);
   let loop = !example.movie && Boolean(saved?.loop);
   let playing = false;
@@ -112,14 +114,17 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     return t * t * (3 - 2 * t);
   };
   const action = name => container.querySelector(`[data-action="${name}"]`);
-  const save = () => persist({ index, camera: view, dim, loop });
+  const save = () => persist({ index, cameraOverride, dim, loop });
   const draw = fraction => {
     const cube = states[index];
     const shot = example.frames?.[index];
     const positions = example.positions ?? focusedPositions(cube, shot?.focus ?? example.focus ?? []);
     const watchedSlot = shot && ["three-slots", "yellow-cross", "yellow-alignment"].includes(shot.step) ? shot.workSlot : null;
-    const work = workPositions(cube, watchedSlot ?? example.workSlot);
-    const camera = view === "slot" ? slotView(work, example.view) : view;
+    const workSlot = watchedSlot ?? example.workSlot;
+    const work = workPositions(cube, workSlot);
+    // Keep the view steady during motion so the learner can see the cube turn.
+    const anchor = playing || elapsed ? states[viewAtStart] : cube;
+    const camera = view === "slot" ? slotView(workPositions(anchor, workSlot), example.view) : view;
     const showCue = !playing || timing().cue > 0;
     diagram.innerHTML = cubeSvg(cube, { view: camera, focus: positions, dim, token: example.moves[index], fraction, work, showCue });
     diagram.dataset.state = cube.key;
@@ -129,11 +134,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   function render() {
     draw(currentFraction());
     const shot = example.frames?.[index];
-    const label = container.querySelector("[data-slot-legend]");
-    label.hidden = !example.workSlot && !diagram.querySelector("[data-work-slot]");
-    if (example.movie && shot) {
-      label.innerHTML = `<i class="legend-work"></i>${ruby(shot.step === "three-slots" ? "対象スロット" : "作業用スロット")}`;
-    }
+    container.querySelector("[data-slot-legend]").hidden = !diagram.querySelector("[data-work-slot]");
     onFrame?.(index);
     if (!length) return;
     const token = example.moves[index];
@@ -195,6 +196,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     }
     if (index === length) {
       index = 0;
+      viewAtStart = 0;
       resumeUntil = 0;
       lastTime = 0;
       render();
@@ -239,6 +241,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       elapsed = 0;
       save();
     }
+    if (!elapsed) viewAtStart = index;
     playing = true;
     render();
     frame = requestAnimationFrame(tick);
@@ -257,7 +260,10 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     actions[button.dataset.action]?.();
   });
   container.addEventListener("change", event => {
-    if (event.target.matches("[data-view]")) view = event.target.value;
+    if (event.target.matches("[data-view]")) {
+      view = event.target.value;
+      cameraOverride = view;
+    }
     save();
     render();
   });

@@ -57,14 +57,13 @@ function ensureExample(chapter, definition) {
   if (!found) throw new Error(`教材例が見つかりません: ${chapter.id}/${definition.id}`);
   const { run, index, cube, action } = found;
   const workSlot = chapter.number >= 3 && chapter.number <= 5 ? action.workSlot : null;
-  const slotLabel = chapter.number === 3 && !action.rule.startsWith("reserve") ? "対象スロット" : "作業用スロット";
   const first = tokens(action)[0];
   const face = first && operation(first).kind === "faceTurn" ? first[0] : "U";
   const focus = action.focus.length ? action.focus : [{ position: face, piece: cube.piece(face) }];
   return {
     ...definition, step: chapter.id, source: run.source, index, cube, moves: tokens(action),
     after: run.states[index + 1], beforeSnapshot: action.before, afterSnapshot: action.after,
-    focus, workSlot, slotLabel, reason: action.reason, rule: action.rule,
+    focus, workSlot, reason: action.reason, rule: action.rule,
     comparison: definition.compare ? diagramPair(cube, definition.compare) : null,
   };
 }

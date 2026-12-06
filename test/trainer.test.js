@@ -182,7 +182,10 @@ test("持ち替えには矢印、層の回転には側面の動くシールに�
     const view = slotView(work);
     const markup = cubeSvg(cube, { view, work, focus: [edge] });
     for (const face of edge) assert.ok(markup.includes(`data-sticker="${edge}:${face}"`), view);
+    const outlineX = [...markup.matchAll(/<path d="([^"]+)"[^>]*data-work-slot/g)].flatMap(match =>
+      [...match[1].matchAll(/(-?[\d.]+),-?[\d.]+/g)].map(point => Number(point[1])));
     assert.equal((markup.match(/data-work-slot/g) ?? []).length, 4);
+    assert.equal((Math.min(...outlineX) + Math.max(...outlineX)) / 2, 180, edge);
   }
 });
 

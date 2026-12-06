@@ -105,6 +105,18 @@ async function size(width, height, mobile) {
 async function checkWidth() {
   assert.ok(await evalPage("document.documentElement.scrollWidth <= innerWidth"), "横スクロール");
 }
+async function checkWorkSlot() {
+  assert.equal(await read("[data-view]", "value"), "slot");
+  assert.equal(await read("[data-slot-legend]"), "作業用スロット");
+  assert.equal(await read("[data-slot-legend]", "hidden"), false);
+  assert.ok(await evalPage(`{
+    const svg = document.querySelector("[data-diagram] svg");
+    const marks = [...svg.querySelectorAll("[data-work-slot]")].map(mark => mark.getBBox());
+    const left = Math.min(...marks.map(mark => mark.x));
+    const right = Math.max(...marks.map(mark => mark.x + mark.width));
+    marks.length === 4 && Math.abs((left + right) / 2 - svg.viewBox.baseVal.width / 2) < 0.5;
+  }`), "作業用スロットの破線がキューブの中央にある");
+}
 const playerDiagram = "[data-diagram]";
 const moves = { back: "[data-action=back]", forward: "[data-action=forward]",
   play: "[data-action=play]", reset: "[data-action=reset]", loop: "[data-action=loop]" };
@@ -137,6 +149,7 @@ try {
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, thirdStage.start)).key);
   assert.equal(await evalPage('Number(document.querySelector(".watch-rail [aria-current=step]").dataset.seek)'), thirdStage.start);
   assert.equal(await read("[data-watch-source]", "href"), "https://cube.rider.biz/#thCE");
+  await checkWorkSlot();
   const chapterActionEnd = thirdStage.start + movie.frames[thirdStage.start].operations.length;
   const beforeAction = await read("[data-instruction]");
   assert.ok(beforeAction);
@@ -224,6 +237,7 @@ try {
   await checkWidth();
   assert.equal(await read("main .case-detail .original-link", "href"), "https://cube.rider.biz/#thCE");
   assert.ok(await evalPage('document.querySelectorAll("main ruby rt").length > 8'));
+  await checkWorkSlot();
   await capture("mobile-step-3");
   assert.ok(await evalPage('document.querySelector("[data-diagram] svg").getBoundingClientRect().bottom < document.querySelector("[data-instruction]").getBoundingClientRect().bottom'));
   await tap(moves.forward);
