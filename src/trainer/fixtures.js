@@ -56,15 +56,14 @@ function ensureExample(chapter, definition) {
   const found = chooseExample(chapter, definition);
   if (!found) throw new Error(`教材例が見つかりません: ${chapter.id}/${definition.id}`);
   const { run, index, cube, action } = found;
-  const workSlot = chapter.number >= 3 && chapter.number <= 5 ? action.workSlot : null;
-  const slotLabel = chapter.number === 3 && !action.rule.startsWith("reserve") ? "対象スロット" : "作業用スロット";
+  const workSlot = displayedSlot(action);
   const first = tokens(action)[0];
   const face = first && operation(first).kind === "faceTurn" ? first[0] : "U";
   const focus = action.focus.length ? action.focus : [{ position: face, piece: cube.piece(face) }];
   return {
     ...definition, step: chapter.id, source: run.source, index, cube, moves: tokens(action),
     after: run.states[index + 1], beforeSnapshot: action.before, afterSnapshot: action.after,
-    focus, workSlot, slotLabel, reason: action.reason, rule: action.rule,
+    focus, workSlot, slotLabel: slotCaption(chapter.id, action.rule), reason: action.reason, rule: action.rule,
     comparison: definition.compare ? diagramPair(cube, definition.compare) : null,
   };
 }
@@ -101,6 +100,98 @@ export const practice = algorithms.map((topic, i) => {
   return { ...topic, cube, moves: i === 0 ? IS : MIRIS, focus: [] };
 });
 
+function displayedSlot(action) {
+  if (action?.step === "three-slots" && action.rule.startsWith("extract-")) {
+    return [...action.focus[0].position].filter(face => !/[UD]/.test(face))
+      .map(face => action.before[face][face]).join("");
+  }
+  return ["three-slots", "yellow-cross", "yellow-alignment"].includes(action?.step) ? action.workSlot : null;
+}
+
+export function slotCaption(step, rule) {
+  if (step === "three-more-corners") return "作業位置";
+  if (step === "three-slots" && rule?.startsWith("extract-")) return "取り出すスロット";
+  return step === "three-slots" && !rule?.startsWith("reserve") ? "対象スロット" : "作業用スロット";
+}
+
+function yellowPlacement(cube, action) {
+  const moves = tokens(action);
+  const n = moves.length - IS.length;
+  const landing = moves[n] === IS[0] ? "UR" : "UL";
+  const clearAt = moves.slice(0, n).findIndex(token => token.startsWith("U"));
+  const oriented = cube.apply(moves.slice(0, clearAt === -1 ? n : clearAt));
+  const beforePosition = position => [`U${FACES.find(face => cube.center(face) === oriented.center(position[1]))}`, "U"];
+  const focus = action.focus[0].piece;
+  const finish = focus.includes("Y") ? cube.apply(moves).locate(focus) : null;
+  const detour = clearAt >= 0 && oriented.sticker(landing, "U") === "Y" ? {
+    piece: oriented.piece(landing), blocked: beforePosition(landing), clearAt, prepareAt: n,
+    landing: [landing, "U"], finish: finish ? [finish, "U"] : undefined,
+  } : null;
+  return { destination: finish ? beforePosition(finish) : undefined, detour };
+}
+
+export function observationScene(cube, action, includeDestination = true) {
+  let moving = action?.focus ?? [];
+  let cornerSetup;
+  if (includeDestination && action?.rule.startsWith("place-yellow-") && action.operations[0].token.startsWith("D")) {
+    // The upper corner stays put while its destination in the bottom layer is lined up.
+    const piece = cube.turn(action.operations[0].token).piece("DFR");
+    const face = cube.locate(piece).includes("F") ? "R" : "F";
+    cornerSetup = { piece, destination: ["DFR", face] };
+    moving = [{ piece }];
+  }
+  const whiteEdge = ["daisy", "white-cross"].includes(action?.step);
+  const positions = focusedPositions(cube, moving);
+  const focusStickers = positions.flatMap(position => {
+    const color = whiteEdge || action.step === "three-slots" ? "W" : action.step === "yellow-cross" ? "Y" : null;
+    const face = color && [...position].find(face => cube.sticker(position, face) === color);
+    return (face ? [face] : [...position]).map(face => [position, face]);
+  });
+  const work = workPositions(cube, displayedSlot(action));
+  let destination;
+  let detour;
+  if (includeDestination && action?.step === "yellow-cross" && action.rule.startsWith("feed-")) {
+    const placement = yellowPlacement(cube, action);
+    detour = placement.detour;
+    destination = placement.destination;
+  } else if (includeDestination && whiteEdge && moving.length) {
+    const target = cube.apply(tokens(action)).locate(moving[0].piece);
+    if (target && target !== positions[0]) {
+      const face = target.match(/[UD]/)?.[0] ?? [...target].find(face => !/[UD]/.test(face));
+      destination = [target, face];
+    }
+  }
+  return { positions, focusStickers, work, destination, detour, cornerSetup };
+}
+
+export function observationWords(action) {
+  if (action?.rule === "insert-corner-up") {
+    return "白が上を向いたコーナーを、破線のスロットの真上に合わせます。白を上にしたまま、右の4手で入れます。";
+  }
+  if (action?.rule.startsWith("insert-")) {
+    const moving = action.rule.startsWith("insert-pair") ? "囲んだ2つのピース" : "囲んだコーナー";
+    return `${moving}を、破線で囲んだスロットの上へ。白を手前に向け、表示された4手で入れます。`;
+  }
+  if (action?.rule.startsWith("pair-")) {
+    return "囲んだエッジの横の色をセンターに合わせます。破線の場所からコーナーを上げ、2つを組にします。";
+  }
+  switch (action?.rule) {
+    case "lift": return "囲んだ白を、赤い印の場所へ移します。黄色センターのとなりに、白が1つ増えます。";
+    case "lift-with-space": return "上の段を回して、赤い印の場所にある白をよけます。それから囲んだ白を入れます。";
+    case "half-from-bottom": return action.operations.length === 1 ?
+      "白が下を向いています。側面を半回転させ、囲んだ白を黄色センターのとなりまで一気に上げます。" :
+      "上段の花びらをよけて、側面を半回転させます。囲んだ白が黄色センターのとなりに来ます。";
+    case "lift-from-bottom": return "白が横を向いているので、側面を続けて2回回し、囲んだ白を赤い印まで移します。";
+    case "raise-from-bottom": return "下の段にある、囲んだ白いエッジを、赤い印がある中段へ出します。";
+    case "lower-flipped-top": return "白が横を向いています。囲んだエッジを、赤い印がある中段へ出します。";
+    case "match-and-drop": return "囲んだ白いエッジの横の色にセンターを合わせます。面を半回転させて、下面の赤い印へ下ろします。";
+    case "extract-corner":
+    case "extract-edge": return "破線のスロットにあるピースを、上の段に取り出します。";
+    default: return (action?.reason ?? "全面完成")
+      .replaceAll("右手の手順", "右の4手").replaceAll("左手の手順", "左の4手");
+  }
+}
+
 export function focusedPositions(cube, focus) {
   return focus.map(({ piece }) => piece.length === 1 ?
     FACES.find(face => cube.center(face) === piece) : cube.locate(piece)).filter(Boolean);
@@ -111,25 +202,45 @@ export function workPositions(cube, workSlot) {
   return slot ? [slot.corner, slot.edge] : [];
 }
 
-// Open on a solve that includes all seven stages. Later examples also show
-// that a stage can already be complete and require no turns.
-const observationRuns = [runs[2], ...runs.filter((_, index) => index !== 2)];
+// Seed 159 shows all seven stages and starts STEP 3 with both matching pieces on top.
+const observationRuns = [runs[5], runs[2], ...runs.slice(0, 2), ...runs.slice(3, 5)];
 export const observationCount = observationRuns.length;
 
 export function observation(index = 0) {
   const run = observationRuns[index];
   const moves = [];
   const frames = [];
+  const actionStarts = [];
   const offsets = [0];
-  for (const action of run.history) {
-    for (const token of tokens(action)) {
+  const originalIndices = [0];
+  for (let i = 0; i < run.history.length; i++) {
+    const start = moves.length;
+    const action = run.history[i];
+    const next = run.history[i + 1];
+    const joinsRaise = action.rule === "raise-from-bottom" && next?.step === "daisy" &&
+      ["lift", "lift-with-space"].includes(next.rule) && action.focus[0].piece === next.focus[0].piece;
+    let shot = action;
+    let halfTurn = false;
+    if (joinsRaise) {
+      const turn = action.operations.at(-1).token;
+      halfTurn = /^[FRBL]'?$/.test(turn) && next.operations.length === 1 && next.operations[0].token === turn;
+      const operations = halfTurn ? [...action.operations.slice(0, -1), operation(`${turn[0]}2`)] :
+        [...action.operations, ...next.operations];
+      shot = { ...action, rule: halfTurn ? "half-from-bottom" : "lift-from-bottom", operations, after: next.after };
+      if (!halfTurn) shot.lookFrom = start + action.operations.length;
+      offsets.push(start + (halfTurn ? action.operations.length - 1 : action.operations.length));
+      i++;
+    }
+    for (const [moveIndex, token] of tokens(shot).entries()) {
       moves.push(token);
-      frames.push(action);
+      frames.push(shot);
+      actionStarts.push(start);
+      originalIndices.push(originalIndices.at(-1) + (halfTurn && moveIndex === shot.operations.length - 1 ? 2 : 1));
     }
     offsets.push(moves.length);
   }
   const stages = run.stages.map((stage, i) => ({
     ...stage, title: course[i].short, start: offsets[stage.from], end: offsets[stage.to],
   }));
-  return { movie: true, cube: run.states[0], moves, frames, stages, source: run.source };
+  return { movie: true, cube: run.states[0], moves, frames, actionStarts, originalIndices, stages, source: run.source };
 }

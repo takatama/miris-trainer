@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Cube, FACES, moveGeometry } from "../src/engine/cube.js";
+import { Cube, FACES, IS, MIRIS, moveGeometry } from "../src/engine/cube.js";
 import { STEPS, finalCornersDone, slotAt, workSlots } from "../src/engine/conditions.js";
 import { solveScramble } from "../src/engine/solver.js";
-import { course, focusedPositions, guides, practice, observation, observationCount } from "../src/trainer/fixtures.js";
-import { cubeSvg, rotatePoint, slotView, stickerPlacement } from "../src/trainer/diagram.js";
-import { moveWords } from "../src/trainer/player.js";
+import { course, focusedPositions, guides, practice, observation, observationCount, observationScene } from "../src/trainer/fixtures.js";
+import { cubeSvg, rotatePoint, slotView, stickerPlacement, teachingViews } from "../src/trainer/diagram.js";
+import { moveWords, repetitionFrames } from "../src/trainer/player.js";
 import { ruby } from "../src/trainer/reading.js";
 import { originalUrl } from "../src/trainer/sources.js";
 
@@ -108,38 +108,216 @@ test("観戦用の全スクランブルが実際の履歴に従い、工程を�
     const movie = observation(index);
     const trace = solveScramble(movie.source);
     assert.equal(movie.frames.length, movie.moves.length);
-    assert.deepEqual(movie.moves, trace.history.flatMap(action => action.operations.map(move => move.token)));
+    const original = trace.history.flatMap(action => action.operations.map(move => move.token));
+    const states = original.reduce((states, token) => {
+      states.push(states.at(-1).turn(token));
+      return states;
+    }, [movie.cube]);
+    let replay = movie.cube;
+    for (const [i, token] of movie.moves.entries()) {
+      replay = replay.turn(token);
+      assert.equal(replay.key, states[movie.originalIndices[i + 1]].key, token);
+    }
     assert.equal(movie.cube.key, new Cube().apply(movie.source).key);
     assert.ok(finalCornersDone(movie.cube.apply(movie.moves)));
     for (const [i, stage] of movie.stages.entries()) {
-      assert.equal(stage.start, trace.history.slice(0, stage.from).flatMap(action => action.operations).length);
+      assert.equal(movie.originalIndices[stage.start], trace.history.slice(0, stage.from).flatMap(action => action.operations).length);
       const cube = movie.cube.apply(movie.moves.slice(0, stage.end));
       assert.ok(STEPS[i].end(cube, stage.workSlot), stage.id);
     }
   }
 });
 
-test("各回転は矢印を1本使い、スロット視点では隣接する側面が両方見える", () => {
+test("観戦する各判断のピースと行き先が主図または補助図で見える", () => {
+  for (let sample = 0; sample < observationCount; sample++) {
+    const movie = observation(sample);
+    let cube = movie.cube;
+    for (const start of new Set(movie.actionStarts)) {
+      const action = movie.frames[start];
+      const { positions, focusStickers, work, destination, detour } = observationScene(cube, action);
+      const targets = positions.map(position =>
+        focusStickers.filter(([piece]) => piece === position).map(([, face]) => face));
+      if (destination) targets.push([destination[1]]);
+      const images = teachingViews(targets, work).map(view =>
+        cubeSvg(cube, { view, focusStickers, work, destination, shadow: false })).join("");
+      for (const position of positions) {
+        const marked = focusStickers.some(([piece, face]) => piece === position &&
+          [...images.matchAll(/data-sticker="([^"]+)"[^>]* data-watch-focus/g)].some(match => {
+            const [drawn, side] = match[1].split(":");
+            return side === face && [...drawn].sort().join("") === [...piece].sort().join("");
+          }));
+        assert.ok(marked, `${sample}/${action.rule}/${position}`);
+      }
+      if (action.rule.startsWith("extract-")) {
+        assert.ok(work.some(position => [...position].sort().join("") === [...positions[0]].sort().join("")));
+      }
+      const before = cube;
+      const moves = action.operations.map(move => move.token);
+      cube = cube.apply(moves);
+      if (detour) {
+        const prepared = before.apply(moves.slice(0, detour.prepareAt));
+        const clearing = before.apply(moves.slice(0, detour.clearAt));
+        assert.equal(before.sticker(...detour.blocked), "Y");
+        assert.equal(clearing.piece(detour.landing[0]), detour.piece);
+        assert.notEqual(prepared.sticker(...detour.landing), "Y");
+        assert.equal(cube.sticker(cube.locate(detour.piece), "U"), "Y", "よけた黄色は上向きのまま");
+      }
+      if (["lift-from-bottom", "half-from-bottom"].includes(action.rule)) {
+        assert.ok(positions[0].includes("D"));
+        assert.equal(destination[1], "U");
+        assert.equal(cube.sticker(...destination), "W");
+        if (action.rule === "half-from-bottom") {
+          assert.match(action.operations.at(-1).token, /^[FRBL]2$/);
+          assert.equal(movie.originalIndices[start + action.operations.length] - movie.originalIndices[start], action.operations.length + 1);
+        } else {
+          assert.equal(movie.frames[action.lookFrom], action);
+        }
+      }
+      if (action.step === "yellow-cross" && destination) {
+        const face = FACES.find(face => cube.center(face) === before.center(destination[0][1]));
+        assert.equal(cube.sticker(`U${face}`, "U"), "Y");
+        assert.equal(cube.piece(`U${face}`), action.focus[0].piece);
+      } else if (destination) {
+        if (action.step === "white-cross") {
+          assert.equal(destination[1], "D");
+          assert.equal(cube.sticker(...destination), "W");
+        }
+        assert.equal(cube.piece(destination[0]), action.focus[0].piece);
+        assert.ok(images.includes("data-watch-destination"));
+      }
+      assert.ok(!images.includes("<ellipse"));
+    }
+  }
+});
+
+test("STEP 3 の開始と4手の直前に、使うスロットと注目ピースが同じ図に見える", () => {
+  for (let sample = 0; sample < observationCount; sample++) {
+    const movie = observation(sample);
+    const groups = repetitionFrames(movie);
+    for (const start of new Set(movie.actionStarts)) {
+      const shot = movie.frames[start];
+      if (shot.step !== "three-slots") continue;
+      const hand = groups.slice(start, start + shot.operations.length).find(Boolean);
+      for (const index of new Set([start, hand?.start ?? start])) {
+        const cube = movie.cube.apply(movie.moves.slice(0, index));
+        const { positions, work } = observationScene(cube, shot, false);
+        const focusStickers = positions.flatMap(position => [...position].map(face => [position, face]));
+        const image = cubeSvg(cube, { view: slotView(work), work, focusStickers });
+        assert.equal((image.match(/data-work-slot/g) ?? []).length, 4, shot.rule);
+        const visible = [...image.matchAll(/data-sticker="([^:]+):[^"]+"[^>]* data-watch-focus/g)]
+          .map(match => [...match[1]].sort().join(""));
+        for (const position of positions) {
+          assert.ok(visible.includes([...position].sort().join("")), `${shot.rule}: ${position}`);
+        }
+      }
+    }
+  }
+});
+
+test("行き先の円錐は下面・正面・右面それぞれの法線に沿う", () => {
   const cube = new Cube();
+  for (const [face, angle] of [["D", 0], ["F", 120], ["R", -120]]) {
+    const image = cubeSvg(cube, { view: "bottom", destination: [face, face] });
+    const [, turn] = image.match(/data-watch-destination transform="translate\([^)]*\) rotate\(([^)]*)\)"/);
+    assert.ok(Math.abs(Number(turn) - angle) < 0.05, face);
+  }
+  const headOn = cubeSvg(cube, { view: "top", destination: ["U", "U"] });
+  assert.ok(headOn.includes("data-watch-destination") && !headOn.includes("data-watch-cone"));
+});
+
+test("STEP 6 の円錐は、下段を回したあとに囲んだ角が来る場所を指す", () => {
+  for (let sample = 0; sample < observationCount; sample++) {
+    const movie = observation(sample);
+    let cube = movie.cube;
+    for (const start of new Set(movie.actionStarts)) {
+      const shot = movie.frames[start];
+      if (shot.rule.startsWith("place-yellow-") && shot.operations[0].token.startsWith("D")) {
+        const { positions, focusStickers, cornerSetup } = observationScene(cube, shot);
+        assert.deepEqual(positions, [cube.locate(cornerSetup.piece)]);
+        assert.notEqual(positions[0], "DFR");
+        const aligned = cube.turn(shot.operations[0].token);
+        assert.equal(aligned.piece(cornerSetup.destination[0]), cornerSetup.piece);
+        assert.equal(aligned.piece("UFR"), cube.piece("UFR"));
+        assert.match(cubeSvg(cube, { view: "FR", focusStickers, destination: cornerSetup.destination }), /data-watch-cone/);
+      }
+      cube = cube.apply(shot.operations.map(({ token }) => token));
+    }
+  }
+});
+
+test("IS / MirIS の連続回数を数え、準備の手や履歴上の判断の境界で区切る", () => {
+  const moves = ["D", ...IS, ...IS, "U", ...MIRIS, ...IS, ...IS];
+  const action = {};
+  const frames = moves.map((_, i) => i < 18 ? action : {});
+  const groups = repetitionFrames({ moves, frames });
+  assert.equal(groups[0], undefined);
+  assert.deepEqual(groups[1], { name: "右の4手", start: 1, size: 4, count: 2 });
+  assert.equal(groups[1], groups[8]);
+  assert.equal(groups[9], undefined);
+  assert.deepEqual(groups[10], { name: "左の4手", start: 10, size: 4, count: 1 });
+  assert.deepEqual(groups[14], { name: "右の4手", start: 14, size: 4, count: 1 });
+  assert.equal(groups[18], undefined);
+  assert.equal(repetitionFrames({ moves })[18].count, 2);
+  assert.equal(repetitionFrames({ moves: IS.slice(0, -1) }).filter(Boolean).length, 0);
+});
+
+test("持ち替えには矢印、層の回転には側面の動くシールに三角形を表示する", () => {
+  const cube = new Cube();
+  const marks = markup => [...markup.matchAll(/data-cue-sticker="([^"]+)"/g)].map(match => match[1]);
+  const front = token => cubeSvg(cube, { view: "front", token });
   for (const view of ["front", "left", "back", "backRight", "bottom", "top"]) {
-    for (const token of ["U", "R'", "F2", "D", "L2", "B'", "x", "y'", "z2", "Dw"]) {
+    for (const token of ["U", "R'", "F2", "D", "L2", "B'", "x", "y'", "z2", "Dw", "Uw'"]) {
       const markup = cubeSvg(cube, { view, token });
       assert.equal((markup.match(/data-direction=/g) ?? []).length, 1);
       assert.ok(!markup.includes("NaN"), `${view}/${token}`);
+      if (/^[xyz]/.test(token)) {
+        assert.ok(markup.includes('data-cue="regrip"'));
+        assert.ok(!markup.includes("<polygon"));
+      } else {
+        assert.ok(marks(markup).length >= 3, `${view}/${token}`);
+        const move = moveGeometry(token);
+        const placements = stickerPlacement(cube);
+        for (const mark of marks(markup)) {
+          const [position, face] = mark.split(":");
+          const sticker = placements.find(sticker => sticker.position === position && sticker.face === face);
+          assert.ok(move.includes(sticker.point) && sticker.normal[move.axis] === 0, mark);
+        }
+        assert.equal((markup.match(/<polygon/g) ?? []).length, marks(markup).length * (token.endsWith("2") ? 2 : 1));
+      }
       assert.ok(!cubeSvg(cube, { view, token, fraction: .25 }).includes("data-direction="));
     }
   }
+  assert.deepEqual(marks(front("U")).sort(), ["UF:F", "UFR:F", "UFR:R", "ULF:F", "UR:R", "URB:R"]);
+  assert.equal(marks(front("Dw")).length, 12);
+  assert.ok(front("B").includes('data-cue-placement="surface"'));
+  const top = cubeSvg(cube, { view: "top", token: "U" });
+  assert.ok(top.includes('data-cue-placement="inset"'));
+  assert.equal(marks(top).length, 3);
+  const heading = (markup, sticker) => {
+    const points = markup.split(`data-cue-sticker="${sticker}"><polygon points="`)[1].split('"')[0];
+    const [tip, a, b] = points.split(" ").map(point => point.split(",").map(Number));
+    return tip.map((value, i) => value - (a[i] + b[i]) / 2);
+  };
+  assert.ok(heading(front("U"), "UF:F")[0] < 0);
+  assert.ok(heading(front("U'"), "UF:F")[0] > 0);
+  assert.ok(heading(front("R"), "FR:F")[1] < 0);
+  assert.ok(heading(front("L"), "LF:F")[1] > 0);
+
   for (const edge of ["FR", "RB", "BL", "LF"]) {
     const work = [edge, "D" + edge];
     const view = slotView(work);
     const markup = cubeSvg(cube, { view, work, focus: [edge] });
     for (const face of edge) assert.ok(markup.includes(`data-sticker="${edge}:${face}"`), view);
+    const outlineX = [...markup.matchAll(/<path d="([^"]+)"[^>]*data-work-slot/g)].flatMap(match =>
+      [...match[1].matchAll(/(-?[\d.]+),-?[\d.]+/g)].map(point => Number(point[1])));
     assert.equal((markup.match(/data-work-slot/g) ?? []).length, 4);
+    assert.equal((Math.min(...outlineX) + Math.max(...outlineX)) / 2, 180, edge);
   }
 });
 
 test("ルビは長い語を優先し、原典リンクを工程と左右の手順に対応づける", () => {
   assert.equal(ruby("右手前 & 反時計回り"), "<ruby>右手前<rt>みぎてまえ</rt></ruby> &amp; <ruby>反時計回り<rt>はんとけいまわり</rt></ruby>");
+  assert.equal(ruby("回して、3回ずつ回す"), "<ruby>回<rt>まわ</rt></ruby>して、3<ruby>回<rt>かい</rt></ruby>ずつ<ruby>回<rt>まわ</rt></ruby>す");
   assert.equal(ruby("<script>"), "&lt;script&gt;");
   assert.deepEqual(course.map(chapter => new URL(originalUrl(chapter.id)).hash),
     ["#daisy", "#cross", "#thCE", "#tco", "#tcp", "#thMC", "#f2c"]);

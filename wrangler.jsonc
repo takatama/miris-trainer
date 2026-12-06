@@ -1,0 +1,8 @@
+{
+  "name": "my-first-cube-solve",
+  "compatibility_date": "2026-12-05",
+  "previews": {},
+  "assets": {
+    "directory": "./dist"
+  }
+}
