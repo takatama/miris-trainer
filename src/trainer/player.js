@@ -212,9 +212,12 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       destinationShown = false;
     }
     const annotations = scene && observationScene(cube, shot, false);
-    const positions = annotations?.positions ?? example.positions ?? focusedPositions(cube, example.focus ?? []);
+    const hands = repetitions[index];
     const cornerLesson = example.movie && shot?.step === "three-more-corners";
-    const cornerWork = cornerLesson && shot.rule !== "white-up";
+    const cornerWork = cornerLesson && Boolean(hands);
+    const settingCorner = scene?.cornerSetup && !hands;
+    const positions = settingCorner ? [cube.locate(scene.cornerSetup.piece)] :
+      annotations?.positions ?? example.positions ?? focusedPositions(cube, example.focus ?? []);
     const work = cornerWork ? ["UFR", "DFR"] : annotations?.work ?? workPositions(cube, example.workSlot);
     const anchor = playing || elapsed ? states[viewAtStart] : cube;
     const slotLesson = shot?.step === "three-slots";
@@ -241,18 +244,18 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const blocked = detour && frameInAction <= detour.clearAt && !fraction && !orbitFrame && (previewing || playing) ?
       [cube.locate(detour.piece), "U"] : undefined;
     const cleared = detour && (previewing || playing) && frameInAction === detour.prepareAt && !fraction;
-    const destination = cleared && scene.destination ? detour.finish :
-      previewing && !waitingForDestination && !detour ? scene?.destination : undefined;
+    const cornerDestination = settingCorner && !fraction && !orbitFrame ? scene.cornerSetup.destination : undefined;
+    const destination = cornerDestination ?? (cleared && scene.destination ? detour.finish :
+      previewing && !waitingForDestination && !detour ? scene?.destination : undefined);
     const previewDestination = waitingForDestination ? "source" :
-      destination || blocked ? (destinationView || clearing || cleared ? "destination" : "together") : undefined;
-    const hands = repetitions[index];
+      destination || blocked ? (destinationView || clearing || cleared || (cornerDestination && playing) ? "destination" : "together") : undefined;
     const insertingCorner = cornerLesson && hands && shot.rule.startsWith("place-yellow-");
     const inHands = slotLesson && hands && (playing || index > start);
     const slotPreview = slotLesson && !elapsed && !fraction && !orbitFrame ?
       (inHands && index === hands.start ? "ready" : index === start ? "begin" : undefined) : undefined;
     const attention = slotLesson && shot.rule.startsWith("pair-") ?
       positions.slice(inHands ? 1 : 0, inHands ? 2 : 1) : positions;
-    const focusStickers = slotLesson ? attention.flatMap(position => [...position].map(face => [position, face])) :
+    const focusStickers = slotLesson || settingCorner ? attention.flatMap(position => [...position].map(face => [position, face])) :
       annotations?.focusStickers.filter(([position]) => !insertingCorner || position === positions[0]);
     const options = { focus: insertingCorner ? positions.slice(0, 1) : positions, dim, work, fixedWork: cornerWork,
       focusStickers: clearingPiece ? [...(focusStickers ?? []), [clearingPiece, "U"]] : focusStickers,
@@ -267,7 +270,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       auxiliary.hidden = !extra.length;
       auxiliary.innerHTML = extra.map(view => {
         const label = view.startsWith("bottom") ? "下から見た図" : "別の角度";
-        return `<figure>${cubeSvg(cube, { ...options, view, label })}
+        return `<figure>${cubeSvg(cube, { ...options, destination: settingCorner ? undefined : destination, view, label })}
           <figcaption>${ruby(label)}</figcaption></figure>`;
       }).join("");
     }
@@ -311,7 +314,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       else if (scene?.detour) description = "できている黄色をよけました。作業用スロットに次のエッジを受け取ります。";
       else if (shot?.rule.startsWith("place-yellow-")) description = group ?
         "持ち方はそのまま。右の4手で、上のコーナーを破線の下の場所に入れます。" :
-        "下段だけを回して、黄色いコーナーの行き先を破線の下の場所に合わせます。";
+        "下段だけを回して、囲んだ角を赤い印に合わせます。ここが黄色いコーナーの行き先です。";
       instruction = planned + ruby(description) + motion + note;
     } else if (detail) {
       instruction = heading + (group ?

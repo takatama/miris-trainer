@@ -131,7 +131,15 @@ function yellowPlacement(cube, action) {
 }
 
 export function observationScene(cube, action, includeDestination = true) {
-  const moving = action?.focus ?? [];
+  let moving = action?.focus ?? [];
+  let cornerSetup;
+  if (includeDestination && action?.rule.startsWith("place-yellow-") && action.operations[0].token.startsWith("D")) {
+    // The upper corner stays put while its destination in the bottom layer is lined up.
+    const piece = cube.turn(action.operations[0].token).piece("DFR");
+    const face = cube.locate(piece).includes("F") ? "R" : "F";
+    cornerSetup = { piece, destination: ["DFR", face] };
+    moving = [{ piece }];
+  }
   const whiteEdge = ["daisy", "white-cross"].includes(action?.step);
   const positions = focusedPositions(cube, moving);
   const focusStickers = positions.flatMap(position => {
@@ -153,7 +161,7 @@ export function observationScene(cube, action, includeDestination = true) {
       destination = [target, face];
     }
   }
-  return { positions, focusStickers, work, destination, detour };
+  return { positions, focusStickers, work, destination, detour, cornerSetup };
 }
 
 export function observationWords(action) {

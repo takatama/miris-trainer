@@ -19,7 +19,8 @@ const readings = {
   考案: "こうあん", 種類: "しゅるい", 基礎: "きそ", 基本: "きほん", 方向: "ほうこう", 比較: "ひかく",
   右: "みぎ", 左: "ひだり", 面: "めん", 段: "だん", 手: "て", 奥: "おく", 軸: "じく", 鏡: "かがみ",
 };
-const tokens = new RegExp(Object.keys(readings).sort((a, b) => b.length - a.length).join("|"), "g");
+const words = Object.keys(readings).sort((a, b) => b.length - a.length).join("|");
+const tokens = new RegExp(`(?<turn>(?<![0-9０-９])回(?=[さしすせそるっ]))|${words}`, "g");
 const escape = text => text.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
 export function ruby(text) {
@@ -28,7 +29,7 @@ export function ruby(text) {
   for (const match of text.matchAll(tokens)) {
     const word = match[0];
     html += escape(text.slice(end, match.index));
-    html += `<ruby>${word}<rt>${readings[word]}</rt></ruby>`;
+    html += `<ruby>${word}<rt>${match.groups.turn ? "まわ" : readings[word]}</rt></ruby>`;
     end = match.index + word.length;
   }
   return html + escape(text.slice(end));

@@ -225,6 +225,26 @@ test("行き先の円錐は下面・正面・右面それぞれの法線に沿�
   assert.ok(headOn.includes("data-watch-destination") && !headOn.includes("data-watch-cone"));
 });
 
+test("STEP 6 の円錐は、下段を回したあとに囲んだ角が来る場所を指す", () => {
+  for (let sample = 0; sample < observationCount; sample++) {
+    const movie = observation(sample);
+    let cube = movie.cube;
+    for (const start of new Set(movie.actionStarts)) {
+      const shot = movie.frames[start];
+      if (shot.rule.startsWith("place-yellow-") && shot.operations[0].token.startsWith("D")) {
+        const { positions, focusStickers, cornerSetup } = observationScene(cube, shot);
+        assert.deepEqual(positions, [cube.locate(cornerSetup.piece)]);
+        assert.notEqual(positions[0], "DFR");
+        const aligned = cube.turn(shot.operations[0].token);
+        assert.equal(aligned.piece(cornerSetup.destination[0]), cornerSetup.piece);
+        assert.equal(aligned.piece("UFR"), cube.piece("UFR"));
+        assert.match(cubeSvg(cube, { view: "FR", focusStickers, destination: cornerSetup.destination }), /data-watch-cone/);
+      }
+      cube = cube.apply(shot.operations.map(({ token }) => token));
+    }
+  }
+});
+
 test("IS / MirIS の連続回数を数え、準備の手や履歴上の判断の境界で区切る", () => {
   const moves = ["D", ...IS, ...IS, "U", ...MIRIS, ...IS, ...IS];
   const action = {};
@@ -297,6 +317,7 @@ test("持ち替えには矢印、層の回転には側面の動くシールに�
 
 test("ルビは長い語を優先し、原典リンクを工程と左右の手順に対応づける", () => {
   assert.equal(ruby("右手前 & 反時計回り"), "<ruby>右手前<rt>みぎてまえ</rt></ruby> &amp; <ruby>反時計回り<rt>はんとけいまわり</rt></ruby>");
+  assert.equal(ruby("回して、3回ずつ回す"), "<ruby>回<rt>まわ</rt></ruby>して、3<ruby>回<rt>かい</rt></ruby>ずつ<ruby>回<rt>まわ</rt></ruby>す");
   assert.equal(ruby("<script>"), "&lt;script&gt;");
   assert.deepEqual(course.map(chapter => new URL(originalUrl(chapter.id)).hash),
     ["#daisy", "#cross", "#thCE", "#tco", "#tcp", "#thMC", "#f2c"]);
