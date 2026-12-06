@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import { course, guides, practice, observation } from "../src/trainer/fixtures.js";
+import { course, guides, practice, observation, observationScene } from "../src/trainer/fixtures.js";
 
 import { repetitionFrames } from "../src/trainer/player.js";
 
@@ -193,12 +193,21 @@ try {
       assert.ok(await read("[data-diagram] [data-watch-focus]", "outerHTML"));
       await capture(`mobile-watch-four-turns-${movedFace}`);
     }
-    if (shot.rule === "pair-left") {
+    if (shot.rule.startsWith("pair-")) {
       const hand = repetitionFrames(movie).slice(start, start + shot.operations.length).find(Boolean);
       assert.ok(await evalPage(`[...document.querySelectorAll("[data-watch-focus]")].every(
         sticker => sticker.dataset.sticker.split(":")[0].length === 2)`), "ペアを作る前はエッジに注目");
+      const scene = observationScene(movie.cube.apply(movie.moves.slice(0, start)), shot);
+      if (scene.pairAlignment) {
+        assert.ok(await read("[data-diagram] [data-watch-destination]", "outerHTML"));
+        assert.equal(await read("[data-diagram] svg", "dataset.watchDestinationFace"), scene.pairAlignment[1]);
+        assert.equal(await read("[data-diagram] svg", "dataset.watchPreview"), undefined);
+        assert.match(await read("[data-instruction]"), /囲んだエッジを赤い印へ/);
+      }
       await advanceTo(hand.start);
       if (hand.start !== start) {
+        assert.equal(await read("[data-diagram] [data-watch-destination]", "outerHTML"), undefined);
+        assert.match(await read("[data-instruction]"), /コーナーを上段に上げ、エッジと組にします/);
         const marked = await evalPage(`[...document.querySelectorAll("[data-diagram] [data-watch-focus]")].map(
           sticker => sticker.dataset.sticker.split(":")[0])`);
         assert.ok(marked.length && marked.every(piece => piece.length === 3), "4手を回すときはコーナーに注目");

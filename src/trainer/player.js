@@ -258,9 +258,11 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       [cube.locate(detour.piece), "U"] : undefined;
     const cleared = detour && (previewing || playing) && frameInAction === detour.prepareAt && !fraction;
     const cornerDestination = settingCorner && !fraction && !orbitFrame ? scene.cornerSetup.destination : undefined;
-    const destination = cornerDestination ?? (cleared && scene.destination ? detour.finish :
+    const pairDestination = index === start && !fraction && !orbitFrame && elapsed < timing().cue ?
+      scene?.pairAlignment : undefined;
+    const destination = pairDestination ?? cornerDestination ?? (cleared && scene.destination ? detour.finish :
       previewing && !waitingForDestination && !detour ? scene?.destination : undefined);
-    const previewDestination = waitingForDestination ? "source" :
+    const previewDestination = pairDestination ? undefined : waitingForDestination ? "source" :
       destination || blocked ? (destinationView || clearing || cleared || (cornerDestination && playing) ? "destination" : "together") : undefined;
     const insertingCorner = cornerLesson && hands && shot.rule.startsWith("place-yellow-");
     const inHands = slotLesson && hands && index > start;
@@ -325,6 +327,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       if (scene?.detour && index - start < scene.detour.prepareAt) description = "×の場所にはすでに黄色があります。上段を回してよけます。";
       else if (shot?.step === "yellow-cross" && scene?.destination) description = "スロットにある黄色いエッジを、上段の赤い印へ送ります。";
       else if (scene?.detour) description = "できている黄色をよけました。作業用スロットに次のエッジを受け取ります。";
+      else if (shot?.rule.startsWith("pair-")) description = scene?.pairAlignment && index === start ?
+        "上段を回し、囲んだエッジを赤い印へ。エッジの横の色がセンターと合います。" :
+        "破線のスロットからコーナーを上段に上げ、エッジと組にします。";
       else if (shot?.rule.startsWith("place-yellow-")) description = group ?
         "持ち方はそのまま。右の4手で、上のコーナーを手前の下の角に入れます。" :
         "下段だけを回して、囲んだ角を赤い印に合わせます。ここが黄色いコーナーの行き先です。";
