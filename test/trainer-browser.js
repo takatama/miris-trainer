@@ -160,8 +160,9 @@ try {
       await until(async () => !!await read("[data-diagram] [data-watch-destination]", "outerHTML"), shot.rule);
     }
     if (shot.step === "white-cross") {
-      assert.ok(await read('[data-watch-aux] [data-watch-destination-face="D"]', "outerHTML"));
-      assert.equal(await read("[data-diagram] [data-watch-destination]", "outerHTML"), undefined);
+      assert.equal(await read("[data-watch-aux]", "hidden"), true);
+      await until(async () => !!await read('[data-diagram] [data-watch-destination-face="D"]', "outerHTML"),
+        "白十字の行き先を同じ図で下面から示す");
     }
     if (i < 2 || shot.step === "white-cross" && start === movie.stages[1].start) {
       await capture(`mobile-watch-action-${i + 1}`);
@@ -236,22 +237,48 @@ try {
   await size(390, 844, true);
   await capture("mobile-watch-after-camera-orbit");
   const joined = movie.frames[lowerEdge];
-  assert.equal(joined.rule, "lift-from-bottom");
+  assert.equal(joined.rule, "half-from-bottom");
+  assert.equal(joined.operations.length, 1);
   assert.ok(await read('.movie-player [data-watch-destination-face="U"]', "outerHTML"));
   await tap(moves.play);
-  await until(async () => await index() === joined.lookFrom, "一度のタップで白エッジが中段を通る");
-  assert.equal(await read(moves.play), "一時停止", "中段で止めずに続ける");
+  await until(async () => await read("[data-diagram] [data-cue]", "dataset.direction") === joined.operations[0].token,
+    "同じ面を半回転1手で予告する");
   const joinedEnd = lowerEdge + joined.operations.length;
-  await until(async () => await index() === joinedEnd, "同じ再生で白エッジが上段まで届く");
+  await until(async () => await index() === joinedEnd, "半回転1手で白エッジが上段まで届く");
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, joinedEnd)).key);
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await click(moves.back);
-  assert.equal(await cameraBusy(), false, "視覚効果を減らす設定では途中の回り込みを省く");
+  await until(async () => !await cameraBusy(), "視覚効果を減らす設定では途中の回り込みを省く");
   await until(async () => !!await read(marker, "outerHTML"), "視覚効果を減らす設定で行き先を表示");
   assert.equal(await evalPage(`{
     const mark = document.querySelector(".movie-player [data-watch-destination]");
     getComputedStyle(mark).animationName;
   }`), "none", "視覚効果を減らす設定では行き先を静止表示");
+  const whiteCross = movie.stages[1];
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await click(`.watch-rail [data-seek="${whiteCross.start}"]`);
+  await until(async () => !await cameraBusy() && !!await read(sourceCue, "outerHTML"), "白十字の白エッジを先に見せる");
+  assert.equal(await read(marker, "outerHTML"), undefined);
+  await until(cameraBusy, "白十字の行き先へ回り込む");
+  await until(async () => !await cameraBusy() && !!await read('[data-diagram] [data-watch-destination-face="D"]', "outerHTML"),
+    "下面が見えてから赤い印を出す");
+  assert.equal(await read("[data-watch-aux]", "hidden"), true);
+  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, whiteCross.start)).key);
+  await capture("mobile-watch-white-cross-destination");
+
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  const yellowCross = movie.stages[3];
+  await click(`.watch-rail [data-seek="${yellowCross.start}"]`);
+  const yellowMove = movie.frames.findIndex(frame =>
+    frame.step === "yellow-cross" && frame.focus[0]?.piece.includes("Y"));
+  await evalPage(`{
+    const forward = ${locator(moves.forward)};
+    for (let i = ${yellowCross.start}; i < ${yellowMove}; i++) forward.click();
+  }`);
+  await until(async () => !!await read('[data-diagram] [data-watch-destination-face="U"]', "outerHTML"),
+    "黄色エッジを上げる場面も同じ図で行き先を示す");
+  assert.equal(await read("[data-watch-aux]", "hidden"), true);
+
   await click(moves.reset);
   await size(1440, 1000, false);
   await capture("desktop-observation");

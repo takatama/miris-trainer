@@ -124,11 +124,13 @@ export function observationScene(cube, action, includeDestination = true) {
   });
   const work = workPositions(cube, displayedSlot(action));
   let destination;
-  if (includeDestination && whiteEdge && moving.length) {
-    const target = cube.apply(tokens(action)).locate(moving[0].piece);
+  const feedingYellow = action?.step === "yellow-cross" && action.rule.startsWith("feed-") && moving[0]?.piece.includes("Y");
+  if (includeDestination && (whiteEdge || feedingYellow) && moving.length) {
+    const after = cube.apply(tokens(action));
+    const target = after.locate(moving[0].piece);
     if (target && target !== positions[0]) {
       const face = target.match(/[UD]/)?.[0] ?? [...target].find(face => !/[UD]/.test(face));
-      destination = [target, face];
+      if (!feedingYellow || (face === "U" && after.sticker(target, "U") === "Y")) destination = [target, face];
     }
   }
   return { positions, focusStickers, work, destination };
@@ -148,7 +150,10 @@ export function observationWords(action) {
   switch (action?.rule) {
     case "lift": return "囲んだ白を、赤い印の場所へ移します。黄色センターのとなりに、白が1つ増えます。";
     case "lift-with-space": return "上の段を回して、赤い印の場所にある白をよけます。それから囲んだ白を入れます。";
-    case "lift-from-bottom": return "囲んだ白を下の段から、黄色センターのとなりにある赤い印まで移します。";
+    case "half-from-bottom": return action.operations.length === 1 ?
+      "白が下を向いています。側面を半回転させ、囲んだ白を黄色センターのとなりまで一気に上げます。" :
+      "上段の花びらをよけて、側面を半回転させます。囲んだ白が黄色センターのとなりに来ます。";
+    case "lift-from-bottom": return "白が横を向いているので、側面を続けて2回回し、囲んだ白を赤い印まで移します。";
     case "raise-from-bottom": return "下の段にある、囲んだ白いエッジを、赤い印がある中段へ出します。";
     case "lower-flipped-top": return "白が横を向いています。囲んだエッジを、赤い印がある中段へ出します。";
     case "match-and-drop": return "囲んだ白いエッジの横の色にセンターを合わせます。面を半回転させて、下面の赤い印へ下ろします。";
@@ -176,28 +181,39 @@ export const observationCount = observationRuns.length;
 
 export function observation(index = 0) {
   const run = observationRuns[index];
-  const moves = run.history.flatMap(tokens);
+  const moves = [];
   const frames = [];
   const actionStarts = [];
   const offsets = [0];
-  for (const action of run.history) offsets.push(offsets.at(-1) + action.operations.length);
+  const originalIndices = [0];
   for (let i = 0; i < run.history.length; i++) {
-    const start = offsets[i];
+    const start = moves.length;
     const action = run.history[i];
     const next = run.history[i + 1];
-    // A single tap follows the same white edge all the way to the daisy.
     const joinsRaise = action.rule === "raise-from-bottom" && next?.step === "daisy" &&
       ["lift", "lift-with-space"].includes(next.rule) && action.focus[0].piece === next.focus[0].piece;
-    const shot = joinsRaise ? {
-      ...action, rule: "lift-from-bottom", operations: [...action.operations, ...next.operations],
-      after: next.after, lookFrom: offsets[i + 1],
-    } : action;
-    frames.push(...Array(shot.operations.length).fill(shot));
-    actionStarts.push(...Array(shot.operations.length).fill(start));
-    if (joinsRaise) i++;
+    let shot = action;
+    let halfTurn = false;
+    if (joinsRaise) {
+      const turn = action.operations.at(-1).token;
+      halfTurn = /^[FRBL]'?$/.test(turn) && next.operations.length === 1 && next.operations[0].token === turn;
+      const operations = halfTurn ? [...action.operations.slice(0, -1), operation(`${turn[0]}2`)] :
+        [...action.operations, ...next.operations];
+      shot = { ...action, rule: halfTurn ? "half-from-bottom" : "lift-from-bottom", operations, after: next.after };
+      if (!halfTurn) shot.lookFrom = start + action.operations.length;
+      offsets.push(start + (halfTurn ? action.operations.length - 1 : action.operations.length));
+      i++;
+    }
+    for (const [moveIndex, token] of tokens(shot).entries()) {
+      moves.push(token);
+      frames.push(shot);
+      actionStarts.push(start);
+      originalIndices.push(originalIndices.at(-1) + (halfTurn && moveIndex === shot.operations.length - 1 ? 2 : 1));
+    }
+    offsets.push(moves.length);
   }
   const stages = run.stages.map((stage, i) => ({
     ...stage, title: course[i].short, start: offsets[stage.from], end: offsets[stage.to],
   }));
-  return { movie: true, cube: run.states[0], moves, frames, actionStarts, stages, source: run.source };
+  return { movie: true, cube: run.states[0], moves, frames, actionStarts, originalIndices, stages, source: run.source };
 }

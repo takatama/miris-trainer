@@ -108,11 +108,20 @@ test("観戦用の全スクランブルが実際の履歴に従い、工程を�
     const movie = observation(index);
     const trace = solveScramble(movie.source);
     assert.equal(movie.frames.length, movie.moves.length);
-    assert.deepEqual(movie.moves, trace.history.flatMap(action => action.operations.map(move => move.token)));
+    const original = trace.history.flatMap(action => action.operations.map(move => move.token));
+    const states = original.reduce((states, token) => {
+      states.push(states.at(-1).turn(token));
+      return states;
+    }, [movie.cube]);
+    let replay = movie.cube;
+    for (const [i, token] of movie.moves.entries()) {
+      replay = replay.turn(token);
+      assert.equal(replay.key, states[movie.originalIndices[i + 1]].key, token);
+    }
     assert.equal(movie.cube.key, new Cube().apply(movie.source).key);
     assert.ok(finalCornersDone(movie.cube.apply(movie.moves)));
     for (const [i, stage] of movie.stages.entries()) {
-      assert.equal(stage.start, trace.history.slice(0, stage.from).flatMap(action => action.operations).length);
+      assert.equal(movie.originalIndices[stage.start], trace.history.slice(0, stage.from).flatMap(action => action.operations).length);
       const cube = movie.cube.apply(movie.moves.slice(0, stage.end));
       assert.ok(STEPS[i].end(cube, stage.workSlot), stage.id);
     }
@@ -143,12 +152,18 @@ test("観戦する各判断のピースと行き先が主図または補助図�
         assert.ok(work.some(position => [...position].sort().join("") === [...positions[0]].sort().join("")));
       }
       cube = cube.apply(action.operations.map(move => move.token));
-      if (action.rule === "lift-from-bottom") {
+      if (["lift-from-bottom", "half-from-bottom"].includes(action.rule)) {
         assert.ok(positions[0].includes("D"));
         assert.equal(destination[1], "U");
         assert.equal(cube.sticker(...destination), "W");
-        assert.equal(movie.frames[action.lookFrom], action);
+        if (action.rule === "half-from-bottom") {
+          assert.match(action.operations.at(-1).token, /^[FRBL]2$/);
+          assert.equal(movie.originalIndices[start + action.operations.length] - movie.originalIndices[start], action.operations.length + 1);
+        } else {
+          assert.equal(movie.frames[action.lookFrom], action);
+        }
       }
+      if (action.step === "yellow-cross" && destination) assert.equal(cube.sticker(...destination), "Y");
       if (destination) {
         if (action.step === "white-cross") {
           assert.equal(destination[1], "D");

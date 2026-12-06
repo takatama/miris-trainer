@@ -106,12 +106,15 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       if (scene.destination) targets.push([scene.destination[1]]);
       const finalViews = shot.lookFrom === undefined ? null :
         teachingViews([["U"], ...focusFaces(observationScene(states[shot.lookFrom], shot, false))]);
-      const views = teachingViews(targets, scene.work);
-      const daisyDestinationView = shot.step === "daisy" && scene.destination ? views[1] : undefined;
-      scenes.set(start, { ...scene, views, finalViews, daisyDestinationView });
+      const views = teachingViews(targets, scene.destination ? [] : scene.work);
+      const destinationView = scene.destination ? views[1] : undefined;
+      scenes.set(start, { ...scene, views, finalViews, destinationView });
     }
   }
-  let index = Math.max(0, Math.min(length, Math.trunc(saved?.index) || 0));
+  const savedIndex = Math.trunc(saved?.index) || 0;
+  const sourceIndex = Math.trunc(saved?.sourceIndex) || savedIndex;
+  let index = example.originalIndices ? Math.max(0, example.originalIndices.findLastIndex(value => value <= sourceIndex)) :
+    Math.max(0, Math.min(length, savedIndex));
   let view = container.querySelector("[data-view]")?.value;
   let cameraOverride = saved?.cameraOverride ?? (example.workSlot || example.movie ? undefined : saved?.camera);
   let viewAtStart = index;
@@ -146,9 +149,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     return ease(t);
   };
   const action = name => container.querySelector(`[data-action="${name}"]`);
-  const save = () => persist({ index, cameraOverride, dim, loop });
+  const save = () => persist({ index, sourceIndex: example.originalIndices?.[index], cameraOverride, dim, loop });
   function watchCamera(target) {
-    if (target === cameraTarget) return displayedCamera;
+    if (target === cameraTarget && !(orbitFrame && reduced.matches)) return displayedCamera;
     cancelAnimationFrame(orbitFrame);
     orbitFrame = 0;
     cameraTarget = target;
@@ -175,7 +178,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     return displayedCamera;
   }
 
-  function showDaisyDestination() {
+  function showDestination() {
     if (!waitingForDestination) return;
     clearTimeout(previewTimer);
     previewTimer = 0;
@@ -184,7 +187,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   }
 
   diagram.addEventListener("animationend", event => {
-    if (event.animationName === "watch-source-pulse") showDaisyDestination();
+    if (event.animationName === "watch-source-pulse") showDestination();
   });
 
   function draw(fraction, full = false) {
@@ -205,16 +208,16 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const hands = shot?.step === "three-slots" ? repetitions[index] : null;
     const handView = hands && handDetails[hands.name].view;
     const angles = index >= shot?.lookFrom ? scene.finalViews : scene?.views;
-    const splitDaisy = scene?.daisyDestinationView;
-    const destinationView = destinationShown && splitDaisy;
+    const alternate = scene?.destinationView;
+    const destinationView = destinationShown && alternate;
     const camera = example.movie ? handView ?? (destinationView || angles?.[0]) ?? "front" :
       view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
     const drawView = example.movie ? watchCamera(camera) : camera;
     const showCue = example.movie ? playing && !orbitFrame && timing().cue > 0 : !playing || timing().cue > 0;
     const previewing = !playing && !elapsed && !orbitFrame;
-    waitingForDestination = Boolean(previewing && splitDaisy && !destinationShown);
+    waitingForDestination = Boolean(previewing && alternate && !destinationShown);
     if (waitingForDestination && reduced.matches) {
-      if (!previewTimer) previewTimer = setTimeout(showDaisyDestination, 760);
+      if (!previewTimer) previewTimer = setTimeout(showDestination, 760);
     } else if (!waitingForDestination && previewTimer) {
       clearTimeout(previewTimer);
       previewTimer = 0;
@@ -229,10 +232,10 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     if (full && example.movie) {
       container.querySelector("[data-watch-angle]").hidden = Boolean(orbitFrame) || !camera?.startsWith("bottom");
       const auxiliary = container.querySelector("[data-watch-aux]");
-      const extra = handView || shot?.step === "daisy" ? [] : angles?.slice(1) ?? [];
+      const extra = handView || scene?.destination ? [] : angles?.slice(1) ?? [];
       auxiliary.hidden = !extra.length;
       auxiliary.innerHTML = extra.map(view => `<figure>${cubeSvg(cube, { ...options, view, label: "別の角度から見た図" })}
-        <figcaption>${ruby(shot?.step === "white-cross" ? "行き先を下から見る" : view.startsWith("bottom") ? "下から見た図" : "別の角度")}</figcaption></figure>`).join("");
+        <figcaption>${ruby(view.startsWith("bottom") ? "下から見た図" : "別の角度")}</figcaption></figure>`).join("");
     }
   }
 
@@ -266,7 +269,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       const note = shot?.step === "three-slots" && start === example.stages[2].start && planned ? "<span>" +
         ruby("右の4手と左の4手は鏡うつし。4手で1回です。") + "</span>" : "";
       const motion = shot?.step === "three-slots" && group ? `<span>${ruby(`上段と${handDetails[group.name].face}を交互に回します。`)}</span>` : "";
-      instruction = planned + ruby(observationWords(shot)) + motion + note;
+      const yellowDestination = shot?.step === "yellow-cross" && scenes.get(start)?.destination ?
+        `<span>${ruby("黄色いエッジは上段の赤い印へ移ります。")}</span>` : "";
+      instruction = planned + ruby(observationWords(shot)) + yellowDestination + motion + note;
     } else if (detail) {
       instruction = heading + (group ?
         `<span>${ruby(detail.name)} · ${ruby(detail.direction)}</span><span>${ruby(detail.tip)}</span>` :
