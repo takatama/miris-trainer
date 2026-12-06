@@ -300,6 +300,7 @@ main:focus { outline: 0; }
 .completion-track { margin: 6px 5px 20px; }
 .hold-band { gap: 8px; }
 .cube-stage { padding-top: 13px; }
+.slot-player .cube-stage, .movie-player .cube-stage { padding-bottom: 15px; }
 .player-tools {
   position: absolute; top: 9px; right: 9px; z-index: 1;
   display: flex; gap: 5px; align-items: center;

@@ -54,11 +54,11 @@ export function playerMarkup(example, saved) {
   const n = example.moves.length;
   const hasSlotView = example.workSlot || example.movie;
   const useView = saved?.cameraOverride ?? (hasSlotView ? "slot" : saved?.camera ?? example.view ?? "front");
-  return `<article class="player panel ${example.movie ? "movie-player" : ""}" aria-label="キューブの操作見本">
+  return `<article class="player panel ${example.movie ? "movie-player" : example.workSlot ? "slot-player" : ""}" aria-label="キューブの操作見本">
     <div class="cube-stage">
       <div class="player-tools">
         <label class="view-label">${icon("eye")}<span class="sr-only">図を見る方向</span>
-          <select data-view>${Object.entries(hasSlotView ? { slot: "スロットを中央に", ...views } : views).map(([value, name]) =>
+          <select data-view>${Object.entries(hasSlotView ? { slot: "スロット側", ...views } : views).map(([value, name]) =>
             `<option value="${value}" ${useView === value ? "selected" : ""}>${name}</option>`).join("")}</select>
         </label>
         ${n ? `<button type="button" class="dim-control" data-dim aria-pressed="${Boolean(saved?.dim)}" aria-label="動かす層を強調" title="動かす層を強調">${icon("layers")}</button>` : ""}
