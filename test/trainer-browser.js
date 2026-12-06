@@ -155,8 +155,9 @@ try {
     const shot = movie.frames[start];
     assert.equal(await read("[data-watch-goal]", "dataset.step"), shot.step);
     assert.ok(await evalPage('!!document.querySelector("[data-diagram] [data-watch-focus], [data-watch-aux] [data-watch-focus]")'), shot.rule);
-    if (shot.step === "daisy" || shot.step === "white-cross") {
-      assert.ok(await read(".movie-player [data-watch-destination]", "outerHTML"), shot.rule);
+    if (shot.step === "daisy") {
+      assert.equal(await read("[data-watch-aux]", "hidden"), true);
+      await until(async () => !!await read("[data-diagram] [data-watch-destination]", "outerHTML"), shot.rule);
     }
     if (shot.step === "white-cross") {
       assert.ok(await read('[data-watch-aux] [data-watch-destination-face="D"]', "outerHTML"));
@@ -205,26 +206,26 @@ try {
   assert.equal(await index(), lowerEdge, "次の手順の再生を始めない");
   assert.ok(await read("[data-diagram] [data-watch-focus]", "outerHTML"));
   assert.equal(await read("[data-watch-angle]", "hidden"), false);
+  const sourceCue = "[data-diagram] [data-watch-preview=source]";
+  const marker = "[data-diagram] [data-watch-destination]";
+  assert.ok(await read(sourceCue, "outerHTML"));
+  assert.equal(await read("[data-watch-aux]", "hidden"), true);
+  assert.equal(await read(marker, "outerHTML"), undefined);
+  const flashes = await evalPage(`${locator("[data-diagram] [data-watch-focus-ring]")}.getAnimations()[0].effect.getTiming().iterations`);
+  assert.equal(flashes, 2);
+  await until(cameraBusy, "枠が光ってから、同じキューブで行き先へ視点を動かす");
+  assert.equal(await read(marker, "outerHTML"), undefined);
+  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, lowerEdge)).key);
+  await until(async () => !await cameraBusy() && !!await read(marker, "outerHTML"), "視点が落ち着いてから行き先が現れる");
   const cueTiming = await evalPage(`{
-    const diagram = document.querySelector("[data-diagram]");
-    const effect = selector => diagram.querySelector(selector)?.getAnimations()[0]?.effect.getTiming();
-    const source = effect("[data-watch-focus-ring]");
-    const marker = document.querySelector(".movie-player [data-watch-destination]");
+    const marker = ${locator(marker)};
     const destination = marker.getAnimations()[0]?.effect.getTiming();
     const cone = marker.querySelector("[data-watch-cone]")?.getAnimations()[0]?.effect.getTiming();
-    [
-      source?.duration,
-      source?.iterations,
-      destination?.delay,
-      cone?.delay,
-      cone?.iterations,
-      Number(getComputedStyle(marker).opacity),
-    ];
+    [destination?.delay, cone?.delay, cone?.iterations];
   }`);
-  const [sourceDuration, flashes, destinationDelay, floatDelay, floats, initialOpacity] = cueTiming;
-  assert.ok(flashes === 2 && sourceDuration > 0 && sourceDuration * flashes <= destinationDelay, "枠が2回光り終わってから行き先を出す");
-  assert.ok(floatDelay > destinationDelay && floats === 2, "円錐を表示してから2回だけ浮かせる");
-  assert.equal(initialOpacity, 0, "枠が光る間は円錐を隠す");
+  const [destinationDelay, floatDelay, floats] = cueTiming;
+  assert.ok(destinationDelay === 0 && floatDelay > 0 && floats === 2, "到着後すぐ円錐が現れて2回浮く");
+  assert.equal(await read("[data-watch-aux]", "hidden"), true);
   await size(320, 740, true);
   await checkWidth();
   await until(async () => await evalPage(`{
@@ -245,7 +246,8 @@ try {
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, joinedEnd)).key);
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await click(moves.back);
-  assert.equal(await cameraBusy(), false, "視覚効果を減らす設定では視点をすぐ表示");
+  assert.equal(await cameraBusy(), false, "視覚効果を減らす設定では途中の回り込みを省く");
+  await until(async () => !!await read(marker, "outerHTML"), "視覚効果を減らす設定で行き先を表示");
   assert.equal(await evalPage(`{
     const mark = document.querySelector(".movie-player [data-watch-destination]");
     getComputedStyle(mark).animationName;

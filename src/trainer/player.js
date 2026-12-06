@@ -106,7 +106,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       if (scene.destination) targets.push([scene.destination[1]]);
       const finalViews = shot.lookFrom === undefined ? null :
         teachingViews([["U"], ...focusFaces(observationScene(states[shot.lookFrom], shot, false))]);
-      scenes.set(start, { ...scene, views: teachingViews(targets, scene.work), finalViews });
+      const views = teachingViews(targets, scene.work);
+      const daisyDestinationView = shot.step === "daisy" && scene.destination ? views[1] : undefined;
+      scenes.set(start, { ...scene, views, finalViews, daisyDestinationView });
     }
   }
   let index = Math.max(0, Math.min(length, Math.trunc(saved?.index) || 0));
@@ -120,6 +122,10 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   let orbitFrame = 0;
   let cameraTarget;
   let displayedCamera;
+  let previewStart;
+  let destinationShown = false;
+  let waitingForDestination = false;
+  let previewTimer = 0;
   let elapsed = 0;
   let lastTime = 0;
   let resumeUntil = 0;
@@ -169,10 +175,29 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     return displayedCamera;
   }
 
+  function showDaisyDestination() {
+    if (!waitingForDestination) return;
+    clearTimeout(previewTimer);
+    previewTimer = 0;
+    destinationShown = true;
+    render();
+  }
+
+  diagram.addEventListener("animationend", event => {
+    if (event.animationName === "watch-source-pulse") showDaisyDestination();
+  });
+
   function draw(fraction, full = false) {
     const cube = states[index];
     const shot = example.frames?.[index];
-    const scene = scenes.get(example.actionStarts?.[index]);
+    const start = example.actionStarts?.[index];
+    const scene = scenes.get(start);
+    if (previewStart !== start) {
+      clearTimeout(previewTimer);
+      previewTimer = 0;
+      previewStart = start;
+      destinationShown = false;
+    }
     const annotations = scene && observationScene(cube, shot, false);
     const positions = annotations?.positions ?? example.positions ?? focusedPositions(cube, example.focus ?? []);
     const work = annotations?.work ?? workPositions(cube, example.workSlot);
@@ -180,20 +205,31 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const hands = shot?.step === "three-slots" ? repetitions[index] : null;
     const handView = hands && handDetails[hands.name].view;
     const angles = index >= shot?.lookFrom ? scene.finalViews : scene?.views;
-    const camera = example.movie ? handView ?? angles?.[0] ?? "front" :
+    const splitDaisy = scene?.daisyDestinationView;
+    const destinationView = destinationShown && splitDaisy;
+    const camera = example.movie ? handView ?? (destinationView || angles?.[0]) ?? "front" :
       view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
     const drawView = example.movie ? watchCamera(camera) : camera;
     const showCue = example.movie ? playing && !orbitFrame && timing().cue > 0 : !playing || timing().cue > 0;
-    const destination = !playing && !elapsed && !orbitFrame ? scene?.destination : undefined;
+    const previewing = !playing && !elapsed && !orbitFrame;
+    waitingForDestination = Boolean(previewing && splitDaisy && !destinationShown);
+    if (waitingForDestination && reduced.matches) {
+      if (!previewTimer) previewTimer = setTimeout(showDaisyDestination, 760);
+    } else if (!waitingForDestination && previewTimer) {
+      clearTimeout(previewTimer);
+      previewTimer = 0;
+    }
+    const destination = previewing && !waitingForDestination ? scene?.destination : undefined;
+    const previewDestination = waitingForDestination ? "source" : destination && (destinationView ? "destination" : "together");
     const options = { focus: positions, dim, work, focusStickers: annotations?.focusStickers,
-      destination, previewDestination: Boolean(destination), shadow: !example.movie };
+      destination, previewDestination, shadow: !example.movie };
     diagram.innerHTML = cubeSvg(cube, { ...options, view: drawView, token: example.moves[index], fraction, showCue });
     diagram.dataset.state = cube.key;
     diagram.dataset.index = index;
     if (full && example.movie) {
       container.querySelector("[data-watch-angle]").hidden = Boolean(orbitFrame) || !camera?.startsWith("bottom");
       const auxiliary = container.querySelector("[data-watch-aux]");
-      const extra = handView ? [] : angles?.slice(1) ?? [];
+      const extra = handView || shot?.step === "daisy" ? [] : angles?.slice(1) ?? [];
       auxiliary.hidden = !extra.length;
       auxiliary.innerHTML = extra.map(view => `<figure>${cubeSvg(cube, { ...options, view, label: "別の角度から見た図" })}
         <figcaption>${ruby(shot?.step === "white-cross" ? "行き先を下から見る" : view.startsWith("bottom") ? "下から見た図" : "別の角度")}</figcaption></figure>`).join("");
@@ -267,6 +303,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     stop();
     elapsed = 0;
     index = Math.max(0, Math.min(length, next));
+    if (index === example.actionStarts?.[index]) previewStart = undefined;
     save();
     render();
   }
@@ -357,6 +394,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     stop: () => {
       stop();
       cancelAnimationFrame(orbitFrame);
+      clearTimeout(previewTimer);
     },
     pause: () => { if (playing) toggle(); },
     seek: jump,
