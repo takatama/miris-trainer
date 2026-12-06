@@ -151,7 +151,10 @@ export function observationScene(cube, action, includeDestination = true) {
   let destination;
   let detour;
   let pairAlignment;
+  let pairCorner;
   if (includeDestination && action?.rule.startsWith("pair-")) {
+    const paired = cube.apply(tokens(action));
+    pairCorner = [paired.locate(moving[1].piece), "U"];
     const setup = action.operations[0].token;
     if (action.operations.length > IS.length && setup.startsWith("U")) {
       const aligned = cube.turn(setup);
@@ -171,7 +174,7 @@ export function observationScene(cube, action, includeDestination = true) {
       destination = [target, face];
     }
   }
-  return { positions, focusStickers, work, destination, detour, cornerSetup, pairAlignment };
+  return { positions, focusStickers, work, destination, detour, cornerSetup, pairAlignment, pairCorner };
 }
 
 export function observationWords(action) {

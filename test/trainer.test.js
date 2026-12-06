@@ -222,7 +222,16 @@ test("STEP 3 のエッジの行き先は横の色が合うセンターの上に�
       const shot = movie.frames[start];
       if (!shot.rule.startsWith("pair-")) continue;
       const cube = movie.cube.apply(movie.moves.slice(0, start));
-      const { pairAlignment, work } = observationScene(cube, shot);
+      const { pairAlignment, pairCorner, work } = observationScene(cube, shot);
+      const hand = hands.slice(start).find(Boolean);
+      const beforeHand = movie.cube.apply(movie.moves.slice(0, hand.start));
+      const [cornerDestination, faceUp] = pairCorner;
+      assert.equal(beforeHand.apply(movie.moves.slice(hand.start, hand.start + 4)).locate(shot.focus[1].piece), cornerDestination);
+      assert.ok(cornerDestination.includes(faceUp));
+      const cornerImage = cubeSvg(beforeHand, {
+        view: slotView(observationScene(beforeHand, shot, false).work), destination: pairCorner,
+      });
+      assert.ok(cornerImage.includes("data-watch-destination"));
       const edge = shot.focus[0].piece;
       const source = cube.locate(edge);
       const side = [...source].find(face => face !== "U");

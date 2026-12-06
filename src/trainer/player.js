@@ -101,6 +101,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     visibleCounts.push(visibleCounts.at(-1) + Number(!isFramingTurn(i)));
   }
   const repetitions = repetitionFrames(example);
+  const startsPairSequence = index => example.movie && repetitions[index]?.start === index &&
+    example.frames[index]?.rule.startsWith("pair-");
   const startsCornerSequence = index => example.movie && example.frames[index]?.step === "three-more-corners" &&
     repetitions[index]?.start === index;
   const scenes = new Map();
@@ -258,14 +260,14 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       [cube.locate(detour.piece), "U"] : undefined;
     const cleared = detour && (previewing || playing) && frameInAction === detour.prepareAt && !fraction;
     const cornerDestination = settingCorner && !fraction && !orbitFrame ? scene.cornerSetup.destination : undefined;
-    const pairDestination = index === start && !fraction && !orbitFrame && elapsed < timing().cue ?
-      scene?.pairAlignment : undefined;
+    const pairDestination = !fraction && !orbitFrame && elapsed < timing().cue ?
+      (startsPairSequence(index) ? scene.pairCorner : index === start ? scene?.pairAlignment : undefined) : undefined;
     const destination = pairDestination ?? cornerDestination ?? (cleared && scene.destination ? detour.finish :
       previewing && !waitingForDestination && !detour ? scene?.destination : undefined);
     const previewDestination = pairDestination ? undefined : waitingForDestination ? "source" :
       destination || blocked ? (destinationView || clearing || cleared || (cornerDestination && playing) ? "destination" : "together") : undefined;
     const insertingCorner = cornerLesson && hands && shot.rule.startsWith("place-yellow-");
-    const inHands = slotLesson && hands && index > start;
+    const inHands = slotLesson && Boolean(hands);
     const attention = slotLesson && shot.rule.startsWith("pair-") ?
       positions.slice(inHands ? 1 : 0, inHands ? 2 : 1) : positions;
     const focusStickers = slotLesson || settingCorner ? attention.flatMap(position => [...position].map(face => [position, face])) :
@@ -311,7 +313,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     let instruction;
     if (example.movie) {
       const start = example.actionStarts[index];
-      const selections = shot ? repetitions.slice(start, start + shot.operations.length)
+      const aligningPair = shot?.rule.startsWith("pair-") && !group;
+      const selections = shot && !aligningPair ? repetitions.slice(start, start + shot.operations.length)
         .filter((item, offset) => item?.start === start + offset) : [];
       const planned = selections.map(item => {
         const { short } = handDetails[item.name];
@@ -327,9 +330,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       if (scene?.detour && index - start < scene.detour.prepareAt) description = "×の場所にはすでに黄色があります。上段を回してよけます。";
       else if (shot?.step === "yellow-cross" && scene?.destination) description = "スロットにある黄色いエッジを、上段の赤い印へ送ります。";
       else if (scene?.detour) description = "できている黄色をよけました。作業用スロットに次のエッジを受け取ります。";
-      else if (shot?.rule.startsWith("pair-")) description = scene?.pairAlignment && index === start ?
+      else if (shot?.rule.startsWith("pair-")) description = scene?.pairAlignment && index === start && !group ?
         "上段を回し、囲んだエッジを赤い印へ。エッジの横の色がセンターと合います。" :
-        "破線のスロットからコーナーを上段に上げ、エッジと組にします。";
+        "囲んだコーナーを破線のスロットから赤い印へ上げ、エッジと組にします。";
       else if (shot?.rule.startsWith("place-yellow-")) description = group ?
         "持ち方はそのまま。右の4手で、上のコーナーを手前の下の角に入れます。" :
         "下段だけを回して、囲んだ角を赤い印に合わせます。ここが黄色いコーナーの行き先です。";
@@ -412,7 +415,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     arrivalElapsed = null;
     save();
     // Each observation frame points to the engine decision whose operation it animates.
-    if (example.movie && example.frames[index] !== example.frames[index - 1]) {
+    if (example.movie && (example.frames[index] !== example.frames[index - 1] || startsPairSequence(index))) {
       stop();
     } else if (index === length) {
       if (!loop) stop();
