@@ -30,8 +30,8 @@ export function moveWords(token) {
 }
 
 const handDetails = {
-  "右の4手": { short: "IS", face: "右面", view: "FR" },
-  "左の4手": { short: "MirIS", face: "左面", view: "FL" },
+  "右の4手": { short: "IS", face: "右面", view: "rightHand" },
+  "左の4手": { short: "MirIS", face: "左面", view: "leftHand" },
 };
 
 export function repetitionFrames({ moves, frames }) {
@@ -98,11 +98,15 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   const scenes = new Map();
   if (example.movie) {
     for (const start of new Set(example.actionStarts)) {
-      const scene = observationScene(states[start], example.frames[start]);
-      const targets = scene.positions.map(position =>
-        scene.focusStickers.filter(([piece]) => piece === position).map(([, face]) => face));
+      const shot = example.frames[start];
+      const scene = observationScene(states[start], shot);
+      const focusFaces = ({ positions, focusStickers }) => positions.map(position =>
+        focusStickers.filter(([piece]) => piece === position).map(([, face]) => face)).filter(faces => faces.length);
+      const targets = focusFaces(scene);
       if (scene.destination) targets.push([scene.destination[1]]);
-      scenes.set(start, { ...scene, views: teachingViews(targets.filter(faces => faces.length), scene.work) });
+      const finalViews = shot.lookFrom === undefined ? null :
+        teachingViews([["U"], ...focusFaces(observationScene(states[shot.lookFrom], shot, false))]);
+      scenes.set(start, { ...scene, views: teachingViews(targets, scene.work), finalViews });
     }
   }
   let index = Math.max(0, Math.min(length, Math.trunc(saved?.index) || 0));
@@ -125,6 +129,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     if (group && (example.movie || example.step)) {
       return { cue: index === group.start ? 1300 : 0, motion: 240 };
     }
+    if (index >= example.frames?.[index]?.lookFrom) return { cue: 420, motion: 550 };
     return { cue: 850, motion: example.movie ? 650 : 750 };
   }
   const ease = t => t * t * (3 - 2 * t);
@@ -174,7 +179,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const anchor = playing || elapsed ? states[viewAtStart] : cube;
     const hands = shot?.step === "three-slots" ? repetitions[index] : null;
     const handView = hands && handDetails[hands.name].view;
-    const camera = example.movie ? handView ?? scene?.views[0] ?? "front" :
+    const angles = index >= shot?.lookFrom ? scene.finalViews : scene?.views;
+    const camera = example.movie ? handView ?? angles?.[0] ?? "front" :
       view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
     const drawView = example.movie ? watchCamera(camera) : camera;
     const showCue = example.movie ? playing && !orbitFrame && timing().cue > 0 : !playing || timing().cue > 0;
@@ -187,9 +193,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     if (full && example.movie) {
       container.querySelector("[data-watch-angle]").hidden = Boolean(orbitFrame) || !camera?.startsWith("bottom");
       const auxiliary = container.querySelector("[data-watch-aux]");
-      const angles = handView ? [] : scene?.views.slice(1) ?? [];
-      auxiliary.hidden = !angles.length;
-      auxiliary.innerHTML = angles.map(view => `<figure>${cubeSvg(cube, { ...options, view, label: "別の角度から見た図" })}
+      const extra = handView ? [] : angles?.slice(1) ?? [];
+      auxiliary.hidden = !extra.length;
+      auxiliary.innerHTML = extra.map(view => `<figure>${cubeSvg(cube, { ...options, view, label: "別の角度から見た図" })}
         <figcaption>${ruby(shot?.step === "white-cross" ? "行き先を下から見る" : view.startsWith("bottom") ? "下から見た図" : "別の角度")}</figcaption></figure>`).join("");
     }
   }

@@ -143,6 +143,12 @@ test("観戦する各判断のピースと行き先が主図または補助図�
         assert.ok(work.some(position => [...position].sort().join("") === [...positions[0]].sort().join("")));
       }
       cube = cube.apply(action.operations.map(move => move.token));
+      if (action.rule === "lift-from-bottom") {
+        assert.ok(positions[0].includes("D"));
+        assert.equal(destination[1], "U");
+        assert.equal(cube.sticker(...destination), "W");
+        assert.equal(movie.frames[action.lookFrom], action);
+      }
       if (destination) {
         if (action.step === "white-cross") {
           assert.equal(destination[1], "D");

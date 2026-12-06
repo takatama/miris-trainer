@@ -155,26 +155,34 @@ try {
     const shot = movie.frames[start];
     assert.equal(await read("[data-watch-goal]", "dataset.step"), shot.step);
     assert.ok(await evalPage('!!document.querySelector("[data-diagram] [data-watch-focus], [data-watch-aux] [data-watch-focus]")'), shot.rule);
-    if (i < 11) assert.ok(await evalPage('!!document.querySelector("[data-watch-destination]")'), shot.rule);
+    if (shot.step === "daisy" || shot.step === "white-cross") {
+      assert.ok(await read(".movie-player [data-watch-destination]", "outerHTML"), shot.rule);
+    }
     if (shot.step === "white-cross") {
       assert.ok(await read('[data-watch-aux] [data-watch-destination-face="D"]', "outerHTML"));
       assert.equal(await read("[data-diagram] [data-watch-destination]", "outerHTML"), undefined);
     }
-    if (i === 0 || i === 1 || i === 7 || i === 11 || i === 12) await capture(`mobile-watch-action-${i + 1}`);
-    if (i === 11) {
+    if (i < 2 || shot.step === "white-cross" && start === movie.stages[1].start) {
+      await capture(`mobile-watch-action-${i + 1}`);
+    }
+    if (shot.step === "three-slots" && start === movie.stages[2].start) {
       await checkWorkSlot("取り出すスロット");
       assert.equal(await read("[data-repetition]"), "× 1回");
       assert.ok((await read("[data-instruction]")).includes("IS"), "準備の回転の前から手順名を見せる");
     }
-    if (i === 11 || i === 12) {
-      const movedFace = i === 11 ? "R" : "L";
+    if (shot.step === "three-slots" && ["extract-edge", "insert-corner-left"].includes(shot.rule)) {
+      const movedFace = shot.rule === "extract-edge" ? "R" : "L";
       const hand = repetitionFrames(movie).slice(start, start + shot.operations.length).find(Boolean);
       await evalPage(`{
         const forward = ${locator(moves.forward)};
         for (let j = ${start}; j < ${hand.start}; j++) forward.click();
       }`);
-      await checkWorkSlot(i === 11 ? "取り出すスロット" : "対象スロット");
-      assert.ok(await read(`[data-diagram] [data-sticker="${movedFace}:${movedFace}"]`, "outerHTML"));
+      assert.equal(await read("[data-slot-legend]"), movedFace === "R" ? "取り出すスロット" : "対象スロット");
+      assert.ok(await evalPage(`{
+        const svg = document.querySelector("[data-diagram] svg");
+        const face = svg.querySelector('[data-sticker="${movedFace}:${movedFace}"]')?.getBBox();
+        face && Math.abs(face.x + face.width / 2 - svg.viewBox.baseVal.width / 2) < 0.5;
+      }`), `${movedFace}面を中央に表示`);
       assert.ok(await read('[data-diagram] [data-sticker="F:F"]', "outerHTML"));
       await capture(`mobile-watch-four-turns-${movedFace}`);
     }
@@ -201,15 +209,16 @@ try {
     const diagram = document.querySelector("[data-diagram]");
     const effect = selector => diagram.querySelector(selector)?.getAnimations()[0]?.effect.getTiming();
     const source = effect("[data-watch-focus-ring]");
-    const destination = effect("[data-watch-destination]");
-    const cone = effect("[data-watch-cone]");
+    const marker = document.querySelector(".movie-player [data-watch-destination]");
+    const destination = marker.getAnimations()[0]?.effect.getTiming();
+    const cone = marker.querySelector("[data-watch-cone]")?.getAnimations()[0]?.effect.getTiming();
     [
       source?.duration,
       source?.iterations,
       destination?.delay,
       cone?.delay,
       cone?.iterations,
-      Number(getComputedStyle(diagram.querySelector("[data-watch-destination]")).opacity),
+      Number(getComputedStyle(marker).opacity),
     ];
   }`);
   const [sourceDuration, flashes, destinationDelay, floatDelay, floats, initialOpacity] = cueTiming;
@@ -219,17 +228,26 @@ try {
   await size(320, 740, true);
   await checkWidth();
   await until(async () => await evalPage(`{
-    const mark = document.querySelector("[data-diagram] [data-watch-destination]");
+    const mark = document.querySelector(".movie-player [data-watch-destination]");
     Number(getComputedStyle(mark).opacity) === 1;
   }`), "円錐が現れる");
   await capture("mobile-320-watch-destination");
   await size(390, 844, true);
   await capture("mobile-watch-after-camera-orbit");
+  const joined = movie.frames[lowerEdge];
+  assert.equal(joined.rule, "lift-from-bottom");
+  assert.ok(await read('.movie-player [data-watch-destination-face="U"]', "outerHTML"));
+  await tap(moves.play);
+  await until(async () => await index() === joined.lookFrom, "一度のタップで白エッジが中段を通る");
+  assert.equal(await read(moves.play), "一時停止", "中段で止めずに続ける");
+  const joinedEnd = lowerEdge + joined.operations.length;
+  await until(async () => await index() === joinedEnd, "同じ再生で白エッジが上段まで届く");
+  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, joinedEnd)).key);
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await click(moves.back);
   assert.equal(await cameraBusy(), false, "視覚効果を減らす設定では視点をすぐ表示");
   assert.equal(await evalPage(`{
-    const mark = document.querySelector("[data-diagram] [data-watch-destination]");
+    const mark = document.querySelector(".movie-player [data-watch-destination]");
     getComputedStyle(mark).animationName;
   }`), "none", "視覚効果を減らす設定では行き先を静止表示");
   await click(moves.reset);

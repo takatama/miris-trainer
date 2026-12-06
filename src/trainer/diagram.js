@@ -4,6 +4,7 @@ const palette = { W: "#fff9e9", Y: "#f8cf46", G: "#3d9d69", B: "#5786c9", R: "#e
 const shades = { U: 1.05, D: .96, F: 1, B: .95, R: .91, L: .97 };
 const cameras = { front: [1.55, 1.45, 2.55], left: [-1.55, 1.45, 2.55],
   back: [-1.55, 1.45, -2.55], backRight: [1.55, 1.45, -2.55], bottom: [2.1, -2.1, 2.1], top: [0, 2.7, .001],
+  rightHand: [3.2, 1.25, 1.05], leftHand: [-3.2, 1.25, 1.05],
   goalBottom: [1.4, -2.35, 1.4],
   bottomLeft: [-2.1, -2.1, 2.1], bottomBack: [-2.1, -2.1, -2.1], bottomRight: [2.1, -2.1, -2.1],
   FR: [2.1, 1.45, 2.1], FL: [-2.1, 1.45, 2.1], BL: [-2.1, 1.45, -2.1], BR: [2.1, 1.45, -2.1] };
@@ -124,8 +125,11 @@ export function slotView(positions, fallback = "front") {
 export function teachingViews(items, work = []) {
   const candidates = ["front", "left", "back", "backRight", "bottom", "bottomLeft", "bottomBack", "bottomRight", "top"];
   const visible = (view, faces) => faces.some(face => dot(unit(cameras[view]), faceNormals[face]) >= .28);
-  const bestView = pending => candidates.reduce((best, view) =>
-    pending.filter(faces => visible(view, faces)).length > pending.filter(faces => visible(best, faces)).length ? view : best);
+  const bestView = pending => {
+    const score = view => pending.filter(faces => visible(view, faces)).length * 2 +
+      Number(Boolean(pending.length && visible(view, pending[0])));
+    return candidates.reduce((best, view) => score(view) > score(best) ? view : best);
+  };
   const main = work.length ? slotView(work) : bestView(items);
   const views = [main];
   let pending = items.filter(faces => !visible(main, faces));
@@ -137,7 +141,10 @@ export function teachingViews(items, work = []) {
   return views;
 }
 
-const cameraVector = view => Array.isArray(view) ? view : cameras[view] ?? cameras.front;
+const cameraVector = view => view?.direction ?? cameras[view] ?? cameras.front;
+const cameraFocus = view => view?.focus ?? {
+  rightHand: [1.49, 0, 0], leftHand: [-1.49, 0, 0],
+}[view] ?? [0, 0, 0];
 
 export function orbitView(from, to, fraction) {
   const angles = view => {
@@ -149,7 +156,10 @@ export function orbitView(from, to, fraction) {
   const offset = endAzimuth - azimuth;
   const around = azimuth + Math.atan2(Math.sin(offset), Math.cos(offset)) * fraction;
   const tilt = elevation + (endElevation - elevation) * fraction;
-  return [Math.cos(tilt) * Math.sin(around), Math.sin(tilt), Math.cos(tilt) * Math.cos(around)];
+  return {
+    direction: [Math.cos(tilt) * Math.sin(around), Math.sin(tilt), Math.cos(tilt) * Math.cos(around)],
+    focus: add(scale(cameraFocus(from), 1 - fraction), scale(cameraFocus(to), fraction)),
+  };
 }
 
 function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
@@ -190,7 +200,8 @@ export function cubeSvg(cube, {
   const screenRight = unit(cross([0, 1, 0], camera));
   const screenUp = cross(camera, screenRight);
   const factor = compact ? 63 : 57;
-  const project = point => `${number(180 + factor * dot(point, screenRight))},${number(149 - factor * dot(point, screenUp))}`;
+  const centerX = 180 - factor * dot(cameraFocus(view), screenRight);
+  const project = point => `${number(centerX + factor * dot(point, screenRight))},${number(149 - factor * dot(point, screenUp))}`;
   const screenPoint = point => project(point).split(",").map(Number);
   const chosen = new Set(focus.map(pieceKey));
   const working = new Set(work.map(pieceKey));

@@ -148,6 +148,7 @@ export function observationWords(action) {
   switch (action?.rule) {
     case "lift": return "囲んだ白を、赤い印の場所へ移します。黄色センターのとなりに、白が1つ増えます。";
     case "lift-with-space": return "上の段を回して、赤い印の場所にある白をよけます。それから囲んだ白を入れます。";
+    case "lift-from-bottom": return "囲んだ白を下の段から、黄色センターのとなりにある赤い印まで移します。";
     case "raise-from-bottom": return "下の段にある、囲んだ白いエッジを、赤い印がある中段へ出します。";
     case "lower-flipped-top": return "白が横を向いています。囲んだエッジを、赤い印がある中段へ出します。";
     case "match-and-drop": return "囲んだ白いエッジの横の色にセンターを合わせます。面を半回転させて、下面の赤い印へ下ろします。";
@@ -175,18 +176,25 @@ export const observationCount = observationRuns.length;
 
 export function observation(index = 0) {
   const run = observationRuns[index];
-  const moves = [];
+  const moves = run.history.flatMap(tokens);
   const frames = [];
   const actionStarts = [];
   const offsets = [0];
-  for (const action of run.history) {
-    const start = moves.length;
-    for (const token of tokens(action)) {
-      moves.push(token);
-      frames.push(action);
-      actionStarts.push(start);
-    }
-    offsets.push(moves.length);
+  for (const action of run.history) offsets.push(offsets.at(-1) + action.operations.length);
+  for (let i = 0; i < run.history.length; i++) {
+    const start = offsets[i];
+    const action = run.history[i];
+    const next = run.history[i + 1];
+    // A single tap follows the same white edge all the way to the daisy.
+    const joinsRaise = action.rule === "raise-from-bottom" && next?.step === "daisy" &&
+      ["lift", "lift-with-space"].includes(next.rule) && action.focus[0].piece === next.focus[0].piece;
+    const shot = joinsRaise ? {
+      ...action, rule: "lift-from-bottom", operations: [...action.operations, ...next.operations],
+      after: next.after, lookFrom: offsets[i + 1],
+    } : action;
+    frames.push(...Array(shot.operations.length).fill(shot));
+    actionStarts.push(...Array(shot.operations.length).fill(start));
+    if (joinsRaise) i++;
   }
   const stages = run.stages.map((stage, i) => ({
     ...stage, title: course[i].short, start: offsets[stage.from], end: offsets[stage.to],
