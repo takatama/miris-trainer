@@ -74,7 +74,7 @@ export function playerMarkup(example, saved) {
       <div class="cube-legend"><span data-slot-legend hidden><i class="legend-work"></i>${ruby(example.slotLabel ?? "作業用スロット")}</span></div>
     </div>
     ${n ? `<div class="player-body">
-      <div class="move-detail"><div data-instruction aria-live="polite"></div>${example.movie ? "" : '<div class="move-badge" data-notation></div>'}</div>
+      <div class="move-detail"><div data-instruction aria-live="polite"></div>${example.movie ? '<strong data-arrival-caption role="status"></strong>' : '<div class="move-badge" data-notation></div>'}</div>
       <div class="player-actions">
         <button type="button" class="square" data-action="back" aria-label="1手戻る" title="1手戻る">${icon("skipBack")}</button>
         <button type="button" class="play-button" data-action="play">${icon("play")}<span>${example.movie ? ruby("この動きを見る") : "再生"}</span></button>
@@ -211,7 +211,6 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       });
       diagram.dataset.state = cube.key;
       diagram.dataset.phase = "arrival";
-      container.querySelector("[data-watch-aux]").hidden = true;
       return;
     }
     delete diagram.dataset.phase;
@@ -289,6 +288,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   }
 
   function render() {
+    const arrived = arrivalElapsed !== null;
+    container.toggleAttribute("data-arrived", arrived);
     draw(currentFraction(), true);
     const shot = example.frames?.[index];
     const legend = container.querySelector("[data-slot-legend]");
@@ -306,9 +307,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const heading = group ? `<strong>${ruby(group.name)} <span class="repeat-total" data-repetition>× ${ruby(`${group.count}回`)}</span>${group.count > 1 ?
       `<small data-repetition-progress>${ruby(`${rep}回目`)}</small>` : ""}</strong>` : "";
     let instruction;
-    if (arrivalElapsed !== null) {
-      instruction = `<strong>${ruby("到達")}</strong>`;
-    } else if (example.movie) {
+    if (example.movie) {
       const start = example.actionStarts[index];
       const selections = shot ? repetitions.slice(start, start + shot.operations.length)
         .filter((item, offset) => item?.start === start + offset) : [];
@@ -341,12 +340,16 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       caption.dataset.wording = instruction;
       caption.innerHTML = instruction;
     }
-    if (!example.movie) container.querySelector("[data-notation]").textContent = token ?? "✓";
-    container.querySelector("[data-count]").textContent = `${visibleCounts[index + Number(arrivalElapsed !== null)]} / ${visibleCounts[length]} 手`;
+    if (example.movie) {
+      const status = container.querySelector("[data-arrival-caption]");
+      const arrivalCaption = arrived ? ruby("到達") : "";
+      if (status.innerHTML !== arrivalCaption) status.innerHTML = arrivalCaption;
+    } else container.querySelector("[data-notation]").textContent = token ?? "✓";
+    container.querySelector("[data-count]").textContent = `${visibleCounts[index + Number(arrived)]} / ${visibleCounts[length]} 手`;
     action("back").disabled = index === 0;
     action("forward").disabled = index === length;
     let playLabel = index === length ? "もう一度再生" : "再生";
-    if (example.movie) playLabel = index === length ? "最初に戻る" : elapsed || arrivalElapsed !== null ? "続きを見る" : "この動きを見る";
+    if (example.movie) playLabel = index === length ? "最初に戻る" : elapsed || arrived ? "続きを見る" : "この動きを見る";
     if (playing) playLabel = "一時停止";
     const playIcon = playing ? "pause" : example.movie && index === length ? "reset" : "play";
     action("play").setAttribute("aria-disabled", String(Boolean(orbitFrame && !playing)));

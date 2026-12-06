@@ -353,7 +353,10 @@ main:focus { outline: 0; }
 .watch-aux svg { width: 100%; display: block; }
 .watch-grid .cube-art { width: min(100%, 420px); }
 .watch-grid .movie-player .cube-stage { padding-top: 5px; }
-.movie-player .move-detail { align-items: center; min-height: 62px; font-size: 14px; line-height: 1.6; font-weight: 670; }
+.movie-player .move-detail { position: relative; align-items: center; min-height: 62px; font-size: 14px; line-height: 1.6; font-weight: 670; }
+/* Reserve the instruction and auxiliary diagram space during the arrival hold. */
+.movie-player[data-arrived] :is([data-instruction], .watch-aux) { visibility: hidden; }
+.movie-player [data-arrival-caption] { position: absolute; inset-inline-start: 0; }
 .watch-rail { border-left: 1px solid var(--light); padding: 1px 0 0 12px; }
 .watch-rail ol { list-style: none; padding: 0; margin: 0 0 15px; }
 .watch-rail button {

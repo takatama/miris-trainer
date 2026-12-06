@@ -256,12 +256,18 @@ try {
   assert.equal(joined.rule, "half-from-bottom");
   assert.equal(joined.operations.length, 1);
   assert.ok(await read('.movie-player [data-watch-destination-face="U"]', "outerHTML"));
+  const controlsOffset = () => evalPage(`{
+    const player = document.querySelector(".movie-player").getBoundingClientRect();
+    document.querySelector("[data-action=play]").getBoundingClientRect().top - player.top;
+  }`);
+  const mobileControls = await controlsOffset();
   await tap(moves.play);
   await until(async () => await read("[data-diagram] [data-cue]", "dataset.direction") === joined.operations[0].token,
     "同じ面を半回転1手で予告する");
   const joinedEnd = lowerEdge + joined.operations.length;
   await until(async () => await read(playerDiagram, "dataset.phase") === "arrival", "到達した盤面で一拍止まる");
-  assert.equal(await read("[data-instruction]"), "到達");
+  assert.equal(await read("[data-arrival-caption]"), "到達");
+  assert.equal(await controlsOffset(), mobileControls, "スマートフォンで到達表示に切り替わってもボタンが動かない");
   assert.equal(await read(marker, "outerHTML"), undefined);
   assert.equal(await read("[data-diagram] [data-cue]", "outerHTML"), undefined);
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, joinedEnd)).key);
@@ -389,6 +395,8 @@ try {
     const guides = [...diagram.querySelectorAll("[data-watch-focus-ring], [data-work-slot], [data-cue]")];
     [guides.map(guide => guide.outerHTML), diagram.getAnimations({ subtree: true }).length];
   }`);
+  await size(1440, 900, false);
+  const desktopControls = await controlsOffset();
   const waitingCue = await cueState();
   assert.ok(waitingCue[0].length);
   assert.equal(waitingCue[1], 0, "待機中に同じ案内を点滅させない");
@@ -397,6 +405,9 @@ try {
   assert.deepEqual(await cueState(), waitingCue, "再生を押しても同じ案内を出し直さない");
   await until(async () => await read(playerDiagram, "dataset.phase") === "arrival", "位置合わせの到達を確認する");
   assert.deepEqual(await cueState(), [[], 0], "到達画面は盤面だけを見せる");
+  assert.equal(await controlsOffset(), desktopControls, "長い説明を到達表示に切り替えてもボタンが動かない");
+  assert.equal(await evalPage('getComputedStyle(document.querySelector("[data-instruction]")).visibility'), "hidden");
+  await size(390, 844, true);
   await until(async () => await index() === firstHand.start &&
     await read("[data-diagram] [data-cue]", "dataset.direction") === movie.moves[firstHand.start],
     "位置合わせの到達後に4手を予告");
