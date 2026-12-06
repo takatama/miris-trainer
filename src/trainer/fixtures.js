@@ -109,6 +109,7 @@ function displayedSlot(action) {
 }
 
 export function slotCaption(step, rule) {
+  if (step === "three-more-corners") return "作業位置";
   if (step === "three-slots" && rule?.startsWith("extract-")) return "取り出すスロット";
   return step === "three-slots" && !rule?.startsWith("reserve") ? "対象スロット" : "作業用スロット";
 }

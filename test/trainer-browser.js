@@ -286,8 +286,11 @@ try {
   const yellowCross = movie.stages[3];
   await click(`.watch-rail [data-seek="${yellowCross.start}"]`);
   const yellowMove = movie.frames.findIndex(frame =>
-    frame.step === "yellow-cross" && frame.rule.endsWith("-with-space") && frame.focus[0]?.piece.includes("Y"));
-  await advanceTo(yellowMove);
+    frame.step === "yellow-cross" && frame.rule.endsWith("-with-space") && frame.focus[0]?.piece.includes("Y") &&
+    frame.operations[0].token.startsWith("y"));
+  await advanceTo(movie.actionStarts[yellowMove - 1]);
+  await click(moves.play);
+  await until(async () => await index() === yellowMove && await read(moves.play) === "この動きを見る", "次の判断の冒頭で止まる");
   const blockedMark = "[data-diagram] [data-watch-blocked]";
   await until(async () => !!await read(blockedMark, "outerHTML"), "黄色の先客を×で示す");
   assert.equal(await evalPage(`getComputedStyle(document.querySelector(${JSON.stringify(blockedMark)})).animationName`),
@@ -295,14 +298,45 @@ try {
   assert.equal(await read(marker, "outerHTML"), undefined);
   assert.equal(await read("[data-watch-aux]", "hidden"), true);
   assert.ok((await read("[data-instruction]")).includes("×の場所"));
+  await checkWorkSlot("作業用スロット");
+  const blockedPosition = await evalPage(`${locator(blockedMark)}.getAttribute("transform")`);
+  const beforeClearing = await read("[data-count]");
   await capture("mobile-yellow-cross-blocked");
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await click(moves.play);
   const clearAt = yellowMove + movie.frames[yellowMove].operations.findIndex(({ token }) => token.startsWith("U"));
-  await until(async () => await index() === clearAt && !!await read(blockedMark, "outerHTML"), "×がある状態から上段を回してよける");
+  await until(async () => await index() === clearAt && await read("[data-diagram] [data-cue=face]", "outerHTML"),
+    "持ち替えの再生を挟まず上段を回してよける");
+  assert.equal(await read("[data-diagram] [data-cue=regrip]", "outerHTML"), undefined);
+  assert.equal(await evalPage(`${locator(blockedMark)}.getAttribute("transform")`), blockedPosition);
+  assert.equal(await read("[data-count]"), beforeClearing);
+  await checkWorkSlot("作業用スロット");
   await until(async () => await index() > clearAt && !!await read(marker, "outerHTML"), "よけてから新しい黄色の行き先を示す");
   assert.equal(await read(blockedMark, "outerHTML"), undefined);
   await capture("mobile-yellow-cross-cleared");
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+
+  const sixthStage = movie.stages[5];
+  await click(`.watch-rail [data-seek="${sixthStage.start}"]`);
+  const placeAt = movie.frames.findIndex(shot => shot.rule.startsWith("place-yellow-"));
+  const firstCornerTurn = repetitionFrames(movie).slice(placeAt).find(Boolean).start;
+  await advanceTo(placeAt);
+  await checkWorkSlot("作業位置");
+  const outline = () => evalPage(`[...document.querySelectorAll("[data-diagram] [data-work-slot]")].map(mark => mark.getAttribute("d"))`);
+  const fixedOutline = await outline();
+  await advanceTo(firstCornerTurn);
+  assert.deepEqual(await outline(), fixedOutline);
+  assert.ok((await read("[data-instruction]")).includes("持ち方はそのまま"));
+  await capture("mobile-watch-corner-work-position");
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await click(moves.play);
+  await until(async () => await index() === firstCornerTurn + 1 && !await cameraBusy(), "視点を動かさずISの右面を回す");
+  const beforeRightTurn = await read(playerDiagram, "innerHTML");
+  await until(async () => await index() === firstCornerTurn + 1 && await read(playerDiagram, "innerHTML") !== beforeRightTurn,
+    "右面の回転途中を表示する");
+  assert.deepEqual(await outline(), fixedOutline, "右面が動いても作業位置の破線は固定される");
+  await until(async () => await index() > firstCornerTurn + 1, "右面の回転を完了する");
+  assert.deepEqual(await outline(), fixedOutline);
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await click(moves.reset);
   await size(1440, 1000, false);

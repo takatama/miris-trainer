@@ -186,7 +186,7 @@ function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
 }
 
 export function cubeSvg(cube, {
-  view, focus = [], work = [], focusStickers = [], destination, blocked, token, fraction = 0, dim = false, shadow = true,
+  view, focus = [], work = [], fixedWork = false, focusStickers = [], destination, blocked, token, fraction = 0, dim = false, shadow = true,
   label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false, slotPreview,
 } = {}) {
   view = view ?? slotView(work);
@@ -202,6 +202,7 @@ export function cubeSvg(cube, {
   const move = token && moveGeometry(token);
   const angle = move ? move.turns * Math.PI / 2 * fraction : 0;
   const planes = [];
+  const workOutline = [];
   const focusCenters = [];
   let landing;
   let obstruction;
@@ -209,28 +210,33 @@ export function cubeSvg(cube, {
     const active = Boolean(move?.includes(point));
     const rotate = vector => active && angle ? rotatePoint(vector, move.axis, angle) : vector;
     const outward = rotate(normal);
-    if (dot(outward, camera) < .02) continue;
     const center = add(point, scale(normal, .475));
+    const reserved = sticker && working.has(pieceKey(sticker.position));
+    if (fixedWork && reserved && !normal[1] && dot(normal, camera) >= .02) {
+      const outline = plate(project, add(center, scale(normal, .015)), tangent, vertical, .394, .052);
+      workOutline.push(`<path d="${outline}" fill="none" stroke="#fffdf4" stroke-width="5"/><path d="${outline}" fill="none" stroke="#173d33" stroke-width="2.5" stroke-dasharray="5 3" data-work-slot="true"/>`);
+    }
+    if (dot(outward, camera) < .02) continue;
     const body = plate(project, rotate(center), rotate(tangent), rotate(vertical), .48, .062);
     let surface = "";
     if (sticker) {
       const pos = sticker.position;
       const focused = focusedStickers.has(`${pieceKey(pos)}:${face}`);
       const highlighted = focused || chosen.has(pieceKey(pos));
-      const reserved = working.has(pieceKey(pos));
+      const outlined = reserved && !fixedWork;
       const color = cube.sticker(pos, face);
       const fill = dim && !active && !highlighted && !reserved ? "#8d9594" : tone(palette[color], shades[face]);
       const stickerCenter = add(center, scale(normal, .015));
       if (focused && destination) focusCenters.push(screenPoint(rotate(stickerCenter)));
       const path = plate(project, rotate(stickerCenter), rotate(tangent), rotate(vertical), .406, .068);
-      const ring = highlighted || reserved ? ' stroke="#fffdf4" stroke-width="3.5"' : '';
+      const ring = highlighted || outlined ? ' stroke="#fffdf4" stroke-width="3.5"' : '';
       surface = `<path d="${path}" fill="${fill}"${ring} data-sticker="${pos}:${face}" data-color="${color}"${focused ? " data-watch-focus" : ""}/>`;
-      if (highlighted || reserved) {
+      if (highlighted || outlined) {
         const inner = plate(project, rotate(stickerCenter), rotate(tangent), rotate(vertical), .394, .052);
-        const style = reserved ? ' stroke-width="2.5" stroke-dasharray="5 3" data-work-slot="true"' :
+        const style = outlined ? ' stroke-width="2.5" stroke-dasharray="5 3" data-work-slot="true"' :
           focused ? ' stroke-width="2.5" data-watch-focus-ring' : ' stroke-width="1.4"';
         surface += `<path d="${inner}" fill="none" stroke="#173d33"${style}/>`;
-        if (focused && reserved) {
+        if (focused && outlined) {
           surface += `<path d="${path}" fill="none" stroke="#fffdf4" stroke-width="2.5" data-watch-focus-ring/>`;
         }
       }
@@ -254,5 +260,5 @@ export function cubeSvg(cube, {
     <path d="M-7 -7 L7 7 M7 -7 L-7 7" fill="none" stroke="#fffdf3" stroke-width="8" stroke-linecap="round"/>
     <path d="M-7 -7 L7 7 M7 -7 L-7 7" fill="none" stroke="#b22031" stroke-width="4.5" stroke-linecap="round"/>
   </g>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? ` data-watch-preview="${previewDestination}"` : ""}${slotPreview ? ` data-watch-slot-preview="${slotPreview}"` : ""}${landing ? ` data-watch-destination-face="${destination[1]}"` : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}${marker}${blockedMark}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? ` data-watch-preview="${previewDestination}"` : ""}${slotPreview ? ` data-watch-slot-preview="${slotPreview}"` : ""}${landing ? ` data-watch-destination-face="${destination[1]}"` : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${workOutline.join("")}${cue}${marker}${blockedMark}</svg>`;
 }
