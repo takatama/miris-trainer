@@ -1,6 +1,6 @@
 import { IS, MIRIS, operation } from "../engine/cube.js";
-import { cubeSvg, slotView } from "./diagram.js";
-import { focusedPositions, workPositions } from "./fixtures.js";
+import { cubeSvg, slotView, teachingViews } from "./diagram.js";
+import { focusedPositions, observationScene, observationWords, slotCaption, workPositions } from "./fixtures.js";
 import { icon } from "./ui.js";
 import { ruby } from "./reading.js";
 
@@ -55,16 +55,18 @@ export function playerMarkup(example, saved) {
   const hasSlotView = example.workSlot || example.movie;
   const useView = saved?.cameraOverride ?? (hasSlotView ? "slot" : saved?.camera ?? example.view ?? "front");
   return `<article class="player panel ${example.movie ? "movie-player" : example.workSlot ? "slot-player" : ""}" aria-label="キューブの操作見本">
+    ${example.movie ? '<div class="watch-goal" data-watch-goal aria-live="polite"></div>' : ""}
     <div class="cube-stage">
       <div class="player-tools">
-        <label class="view-label">${icon("eye")}<span class="sr-only">図を見る方向</span>
+        ${example.movie ? "" : `<label class="view-label">${icon("eye")}<span class="sr-only">図を見る方向</span>
           <select data-view>${Object.entries(hasSlotView ? { slot: "スロット側", ...views } : views).map(([value, name]) =>
             `<option value="${value}" ${useView === value ? "selected" : ""}>${name}</option>`).join("")}</select>
-        </label>
+        </label>`}
         ${n ? `<button type="button" class="dim-control" data-dim aria-pressed="${Boolean(saved?.dim)}" aria-label="動かす層を強調" title="動かす層を強調">${icon("layers")}</button>` : ""}
       </div>
       <div class="cube-art" data-diagram></div>
-      <div class="cube-legend"><span data-slot-legend hidden><i class="legend-work"></i>${ruby("作業用スロット")}</span></div>
+      ${example.movie ? '<span class="watch-angle" data-watch-angle hidden>下から見た図</span><div class="watch-aux" data-watch-aux hidden></div>' : ""}
+      <div class="cube-legend"><span data-slot-legend hidden><i class="legend-work"></i>${ruby(example.slotLabel ?? "作業用スロット")}</span></div>
     </div>
     ${n ? `<div class="player-body">
       <div class="move-detail"><div data-instruction aria-live="polite"></div>${example.movie ? "" : '<div class="move-badge" data-notation></div>'}</div>
@@ -88,8 +90,18 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   for (const token of example.moves) states.push(states.at(-1).turn(token));
   const length = example.moves.length;
   const repetitions = repetitionFrames(example);
+  const scenes = new Map();
+  if (example.movie) {
+    for (const start of new Set(example.actionStarts)) {
+      const scene = observationScene(states[start], example.frames[start]);
+      const targets = scene.positions.map(position =>
+        scene.focusStickers.filter(([piece]) => piece === position).map(([, face]) => face));
+      if (scene.destination) targets.push([scene.destination[1]]);
+      scenes.set(start, { ...scene, views: teachingViews(targets.filter(faces => faces.length), scene.work) });
+    }
+  }
   let index = Math.max(0, Math.min(length, Math.trunc(saved?.index) || 0));
-  let view = container.querySelector("[data-view]").value;
+  let view = container.querySelector("[data-view]")?.value;
   let cameraOverride = saved?.cameraOverride ?? (example.workSlot || example.movie ? undefined : saved?.camera);
   let viewAtStart = index;
   let dim = Boolean(saved?.dim);
@@ -115,26 +127,39 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   };
   const action = name => container.querySelector(`[data-action="${name}"]`);
   const save = () => persist({ index, cameraOverride, dim, loop });
-  const draw = fraction => {
+  function draw(fraction, full = false) {
     const cube = states[index];
     const shot = example.frames?.[index];
-    const positions = example.positions ?? focusedPositions(cube, shot?.focus ?? example.focus ?? []);
-    const watchedSlot = shot && ["three-slots", "yellow-cross", "yellow-alignment"].includes(shot.step) ? shot.workSlot : null;
-    const workSlot = watchedSlot ?? example.workSlot;
-    const work = workPositions(cube, workSlot);
-    // Keep the view steady during motion so the learner can see the cube turn.
+    const scene = scenes.get(example.actionStarts?.[index]);
+    const annotations = scene && observationScene(cube, shot, false);
+    const positions = annotations?.positions ?? example.positions ?? focusedPositions(cube, example.focus ?? []);
+    const work = annotations?.work ?? workPositions(cube, example.workSlot);
     const anchor = playing || elapsed ? states[viewAtStart] : cube;
-    const camera = view === "slot" ? slotView(workPositions(anchor, workSlot), example.view) : view;
-    const showCue = !playing || timing().cue > 0;
-    diagram.innerHTML = cubeSvg(cube, { view: camera, focus: positions, dim, token: example.moves[index], fraction, work, showCue });
+    const camera = scene?.views[0] ?? (view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view);
+    const showCue = example.movie ? playing && timing().cue > 0 : !playing || timing().cue > 0;
+    const options = { focus: positions, dim, work, focusStickers: annotations?.focusStickers,
+      destination: !playing && !elapsed ? scene?.destination : undefined, shadow: !example.movie };
+    diagram.innerHTML = cubeSvg(cube, { ...options, view: camera, token: example.moves[index], fraction, showCue });
     diagram.dataset.state = cube.key;
     diagram.dataset.index = index;
-  };
+    if (full && example.movie) {
+      container.querySelector("[data-watch-angle]").hidden = !camera?.startsWith("bottom");
+      const auxiliary = container.querySelector("[data-watch-aux]");
+      const angles = scene?.views.slice(1) ?? [];
+      auxiliary.hidden = !angles.length;
+      auxiliary.innerHTML = angles.map(view => `<figure>${cubeSvg(cube, { ...options, view, label: "別の角度から見た図" })}
+        <figcaption>${ruby(view.startsWith("bottom") ? "下から見た図" : "別の角度")}</figcaption></figure>`).join("");
+    }
+  }
 
   function render() {
-    draw(currentFraction());
+    draw(currentFraction(), true);
     const shot = example.frames?.[index];
-    container.querySelector("[data-slot-legend]").hidden = !diagram.querySelector("[data-work-slot]");
+    const legend = container.querySelector("[data-slot-legend]");
+    legend.hidden = !diagram.querySelector("[data-work-slot]");
+    if (example.movie && !legend.hidden) {
+      legend.innerHTML = `<i class="legend-work"></i>${ruby(slotCaption(shot.step, shot.rule))}`;
+    }
     onFrame?.(index);
     if (!length) return;
     const token = example.moves[index];
@@ -146,9 +171,17 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       `<small data-repetition-progress>${ruby(`${rep}回目`)}</small>` : ""}</strong>` : "";
     let instruction;
     if (example.movie) {
-      const wording = (shot?.reason ?? "全面完成")
-        .replaceAll("右手の手順", "右の4手").replaceAll("左手の手順", "左の4手");
-      instruction = group ? heading + `<span>${ruby(wording)}</span>` : ruby(wording);
+      const start = example.actionStarts[index];
+      const selections = shot ? repetitions.slice(start, start + shot.operations.length)
+        .filter((item, offset) => item?.start === start + offset) : [];
+      const planned = selections.map(item => {
+        const short = item.name.startsWith("右") ? "IS" : "MirIS";
+        return `<strong>${ruby(item.name)}（${short}） <span class="repeat-total" data-repetition>× ${ruby(`${item.count}回`)}</span>${group === item && item.count > 1 ?
+          `<small data-repetition-progress>${ruby(`${rep}回目`)}</small>` : ""}</strong>`;
+      }).join("");
+      const note = shot?.step === "three-slots" && start === example.stages[2].start && planned ? "<span>" +
+        ruby("右の4手と左の4手は鏡うつし。4手で1回です。") + "</span>" : "";
+      instruction = planned + ruby(observationWords(shot)) + note;
     } else if (detail) {
       instruction = heading + (group ?
         `<span>${ruby(detail.name)} · ${ruby(detail.direction)}</span><span>${ruby(detail.tip)}</span>` :

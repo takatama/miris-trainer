@@ -238,6 +238,30 @@ function basicsLesson(section, selected, saved) {
   `;
 }
 
+const watchGuides = [
+  ["黄色のまわりに白を4つ", "まん中の1色のピースが「センター」。辺にある2色のピースが「エッジ」です。"],
+  ["白十字を作り、横の色も合わせる", "白が十字に見えたら、横の色もまん中と合っているか確かめます。"],
+  ["エッジとコーナーの組を3つそろえる", "辺のエッジと角のコーナーが入る場所が「スロット」。いま使う場所を破線で囲みます。"],
+  ["黄色のまわりに黄色を4つ", "残した1か所が「作業用スロット」。ここから黄色のエッジを上へ送ります。"],
+  ["黄色十字の横の色を合わせる", ""],
+  ["エッジをそろえ、残りを角2つに", ""],
+  ["残りの角を直して6面を完成", ""],
+];
+
+function watchGoal(chapter, number) {
+  const [summary, guide] = watchGuides[number - 1];
+  const { cube, positions } = chapter.target;
+  let view = chapter.goalView;
+  if (number === 1 || number === 4) view = "top";
+  if (number === 2) view = "goalBottom";
+  const focus = number <= 2 || number === 4 || number === 5 ? [...positions, number === 2 ? "D" : "U"] : positions;
+  if (number === 2 || number === 5) focus.push("F", "R", "B", "L");
+  return `<div><h2>${ruby(`${number}. ${chapter.short}`)}</h2><p>${ruby(summary)}</p>
+      ${guide ? `<p class="watch-basis">${ruby(guide)}</p>` : ""}</div>
+    <figure>${cubeSvg(cube, { view, focus, tight: true, dim: Boolean(focus.length), shadow: false, label: `${chapter.short}の完成見本` })}
+      <figcaption>${ruby("完成見本")}</figcaption></figure>`;
+}
+
 function watchPage(movie, saved, number) {
   const next = number % observationCount + 1;
   const tokens = movie.source.split(" ").map(token => token.replace("'", "′")).join(" ");
@@ -321,12 +345,19 @@ function render() {
     const rail = root.querySelector(".watch-rail");
     const markers = rail ? [...rail.querySelectorAll("[data-seek]")] : [];
     const watchSource = rail?.querySelector("[data-watch-source]");
+    const goal = root.querySelector("[data-watch-goal]");
     const update = rail ? index => {
-      const stage = selected.frames[index]?.step;
-      watchSource.href = originalUrl(index === selected.moves.length ? "final-corners" : stage);
+      const step = selected.frames[index]?.step;
+      const activeStage = selected.stages.findIndex(stage => stage.step === step);
+      const goalIndex = activeStage >= 0 ? activeStage : index === selected.moves.length ? course.length - 1 : 0;
+      if (goal.dataset.step !== course[goalIndex].id) {
+        goal.dataset.step = course[goalIndex].id;
+        goal.innerHTML = watchGoal(course[goalIndex], goalIndex + 1);
+      }
+      watchSource.href = originalUrl(course[goalIndex].id);
       markers.forEach((marker, i) => {
         const stage = selected.stages[i];
-        const active = index >= stage.start && index < stage.end;
+        const active = i === goalIndex && index < selected.moves.length;
         if (active) marker.setAttribute("aria-current", "step");
         else marker.removeAttribute("aria-current");
         marker.classList.toggle("passed", index >= stage.end);

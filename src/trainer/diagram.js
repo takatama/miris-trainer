@@ -4,6 +4,8 @@ const palette = { W: "#fff9e9", Y: "#f8cf46", G: "#3d9d69", B: "#5786c9", R: "#e
 const shades = { U: 1.05, D: .88, F: 1, B: .95, R: .91, L: .97 };
 const cameras = { front: [1.55, 1.45, 2.55], left: [-1.55, 1.45, 2.55],
   back: [-1.55, 1.45, -2.55], backRight: [1.55, 1.45, -2.55], bottom: [1.55, -1.4, 2.55], top: [0, 2.7, .001],
+  goalBottom: [1.4, -2.35, 1.4],
+  bottomLeft: [-1.55, -1.4, 2.55], bottomBack: [-1.55, -1.4, -2.55], bottomRight: [1.55, -1.4, -2.55],
   FR: [2.1, 1.45, 2.1], FL: [-2.1, 1.45, 2.1], BL: [-2.1, 1.45, -2.1], BR: [2.1, 1.45, -2.1] };
 
 const add = (a, b) => a.map((n, i) => n + b[i]);
@@ -118,9 +120,26 @@ export function slotView(positions, fallback = "front") {
   return edge ? pieceKey(edge) : fallback;
 }
 
+// Each item is a set of faces on which an annotation can be read.
+export function teachingViews(items, work = []) {
+  const candidates = ["front", "left", "back", "backRight", "bottom", "bottomLeft", "bottomBack", "bottomRight", "top"];
+  const visible = (view, faces) => faces.some(face => dot(unit(cameras[view]), faceNormals[face]) >= .28);
+  const bestView = pending => candidates.reduce((best, view) =>
+    pending.filter(faces => visible(view, faces)).length > pending.filter(faces => visible(best, faces)).length ? view : best);
+  const main = work.length ? slotView(work) : bestView(items);
+  const views = [main];
+  let pending = items.filter(faces => !visible(main, faces));
+  while (pending.length) {
+    const next = bestView(pending);
+    views.push(next);
+    pending = pending.filter(faces => !visible(next, faces));
+  }
+  return views;
+}
+
 export function cubeSvg(cube, {
-  view, focus = [], work = [], token, fraction = 0, dim = false, shadow = true,
-  label = "キューブの立体図", compact = false, showCue = true,
+  view, focus = [], work = [], focusStickers = [], destination, token, fraction = 0, dim = false, shadow = true,
+  label = "キューブの立体図", compact = false, showCue = true, tight = false,
 } = {}) {
   view = view ?? slotView(work);
   const camera = unit(cameras[view] ?? cameras.front);
@@ -130,6 +149,7 @@ export function cubeSvg(cube, {
   const project = point => `${number(180 + factor * dot(point, screenRight))},${number(149 - factor * dot(point, screenUp))}`;
   const chosen = new Set(focus.map(pieceKey));
   const working = new Set(work.map(pieceKey));
+  const focusedStickers = new Set(focusStickers.map(([position, face]) => `${pieceKey(position)}:${face}`));
   const move = token && moveGeometry(token);
   const angle = move ? move.turns * Math.PI / 2 * fraction : 0;
   const planes = [];
@@ -143,18 +163,25 @@ export function cubeSvg(cube, {
     let surface = "";
     if (sticker) {
       const pos = sticker.position;
-      const highlighted = chosen.has(pieceKey(pos));
+      const focused = focusedStickers.has(`${pieceKey(pos)}:${face}`);
+      const highlighted = focused || chosen.has(pieceKey(pos));
       const reserved = working.has(pieceKey(pos));
       const color = cube.sticker(pos, face);
       const fill = dim && !active && !highlighted && !reserved ? "#8d9594" : tone(palette[color], shades[face]);
       const stickerCenter = add(center, scale(normal, .015));
       const path = plate(project, rotate(stickerCenter), rotate(tangent), rotate(vertical), .406, .068);
       const ring = highlighted || reserved ? ' stroke="#fffdf4" stroke-width="3.5"' : '';
-      surface = `<path d="${path}" fill="${fill}"${ring} data-sticker="${pos}:${face}" data-color="${color}"/>`;
+      surface = `<path d="${path}" fill="${fill}"${ring} data-sticker="${pos}:${face}" data-color="${color}"${focused ? " data-watch-focus" : ""}/>`;
       if (highlighted || reserved) {
         const inner = plate(project, rotate(stickerCenter), rotate(tangent), rotate(vertical), .394, .052);
-        const style = reserved ? ' stroke-width="2.5" stroke-dasharray="5 3" data-work-slot="true"' : ' stroke-width="1.4"';
+        const style = reserved ? ' stroke-width="2.5" stroke-dasharray="5 3" data-work-slot="true"' :
+          focused ? ' stroke-width="2.5"' : ' stroke-width="1.4"';
         surface += `<path d="${inner}" fill="none" stroke="#173d33"${style}/>`;
+      }
+      if (destination && pieceKey(pos) === pieceKey(destination[0]) && face === destination[1]) {
+        const corners = [tangent, vertical, scale(tangent, -1), scale(vertical, -1)]
+          .map(delta => project(rotate(add(stickerCenter, scale(delta, .25))))).join(" ");
+        surface += `<polygon points="${corners}" fill="#fffdf3" stroke="#173d33" stroke-width="3" data-watch-destination/>`;
       }
     }
     planes.push({ depth: dot(rotate(center), camera), markup: `<path d="${body}" fill="#29302d" stroke="#202924" stroke-width="1"/>${surface}` });
@@ -163,5 +190,5 @@ export function cubeSvg(cube, {
   const shade = shadow && view !== "top" ? '<ellipse cx="180" cy="267" rx="98" ry="12" fill="#40402d" opacity=".08"/><ellipse cx="180" cy="267" rx="73" ry="7" fill="#40402d" opacity=".06"/>' : "";
   const cue = !showCue || !move || fraction ? "" : /^[xyz]/.test(token) ?
     regripArrow(project, camera, move, token) : layerCue(cube, project, camera, move, token);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 295" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}</svg>`;
 }

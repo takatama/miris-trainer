@@ -63,7 +63,7 @@ function ensureExample(chapter, definition) {
   return {
     ...definition, step: chapter.id, source: run.source, index, cube, moves: tokens(action),
     after: run.states[index + 1], beforeSnapshot: action.before, afterSnapshot: action.after,
-    focus, workSlot, reason: action.reason, rule: action.rule,
+    focus, workSlot, slotLabel: slotCaption(chapter.id, action.rule), reason: action.reason, rule: action.rule,
     comparison: definition.compare ? diagramPair(cube, definition.compare) : null,
   };
 }
@@ -100,6 +100,53 @@ export const practice = algorithms.map((topic, i) => {
   return { ...topic, cube, moves: i === 0 ? IS : MIRIS, focus: [] };
 });
 
+export function slotCaption(step, rule) {
+  return step === "three-slots" && !rule?.startsWith("reserve") ? "対象スロット" : "作業用スロット";
+}
+
+export function observationScene(cube, action, includeDestination = true) {
+  const moving = action?.focus ?? [];
+  const whiteEdge = ["daisy", "white-cross"].includes(action?.step);
+  const positions = focusedPositions(cube, moving);
+  const focusStickers = positions.flatMap(position => {
+    const color = whiteEdge || action.step === "three-slots" ? "W" : action.step === "yellow-cross" ? "Y" : null;
+    const face = color && [...position].find(face => cube.sticker(position, face) === color);
+    return (face ? [face] : [...position]).map(face => [position, face]);
+  });
+  const work = ["three-slots", "yellow-cross", "yellow-alignment"].includes(action?.step) ?
+    workPositions(cube, action.workSlot) : [];
+  let destination;
+  if (includeDestination && whiteEdge && moving.length) {
+    const target = cube.apply(tokens(action)).locate(moving[0].piece);
+    if (target && target !== positions[0]) {
+      const face = ["lift", "lift-with-space"].includes(action.rule) ? "U" : [...target].find(face => !/[UD]/.test(face));
+      destination = [target, face];
+    }
+  }
+  return { positions, focusStickers, work, destination };
+}
+
+export function observationWords(action) {
+  if (action?.rule.startsWith("insert-")) {
+    const moving = action.rule.startsWith("insert-pair") ? "囲んだ2つのピース" : "囲んだコーナー";
+    return `${moving}を、破線で囲んだスロットの上へ。白を手前に向け、表示された4手で入れます。`;
+  }
+  if (action?.rule.startsWith("pair-")) {
+    return "囲んだエッジの横の色をセンターに合わせます。破線の場所からコーナーを上げ、2つを組にします。";
+  }
+  switch (action?.rule) {
+    case "lift": return "ひし形の場所には、まだ白がありません。囲んだ白を、黄色センターのとなりに移します。";
+    case "lift-with-space": return "上の段を回して、ひし形の場所にある白をよけます。それから囲んだ白を入れます。";
+    case "raise-from-bottom": return "下の段にある、囲んだ白いエッジを、ひし形のある中段へ出します。";
+    case "lower-flipped-top": return "白が横を向いています。囲んだエッジを、ひし形のある中段へ出します。";
+    case "match-and-drop": return "囲んだ白いエッジの横の色にセンターを合わせます。面を半回転させて、ひし形の場所へ下ろします。";
+    case "extract-corner":
+    case "extract-edge": return "囲んだピースを、上の段に取り出します。";
+    default: return (action?.reason ?? "全面完成")
+      .replaceAll("右手の手順", "右の4手").replaceAll("左手の手順", "左の4手");
+  }
+}
+
 export function focusedPositions(cube, focus) {
   return focus.map(({ piece }) => piece.length === 1 ?
     FACES.find(face => cube.center(face) === piece) : cube.locate(piece)).filter(Boolean);
@@ -119,16 +166,19 @@ export function observation(index = 0) {
   const run = observationRuns[index];
   const moves = [];
   const frames = [];
+  const actionStarts = [];
   const offsets = [0];
   for (const action of run.history) {
+    const start = moves.length;
     for (const token of tokens(action)) {
       moves.push(token);
       frames.push(action);
+      actionStarts.push(start);
     }
     offsets.push(moves.length);
   }
   const stages = run.stages.map((stage, i) => ({
     ...stage, title: course[i].short, start: offsets[stage.from], end: offsets[stage.to],
   }));
-  return { movie: true, cube: run.states[0], moves, frames, stages, source: run.source };
+  return { movie: true, cube: run.states[0], moves, frames, actionStarts, stages, source: run.source };
 }

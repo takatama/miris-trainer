@@ -318,8 +318,20 @@ main:focus { outline: 0; }
 .mobile-case-select select { padding-left: 10px; }
 
 .watch-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: clamp(14px, 3vw, 35px); align-items: start; }
+.watch-goal { padding: 12px 15px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(94px, 28%); gap: 8px; align-items: center; border-bottom: 1px solid var(--light); }
+.watch-goal h2 { margin: 0; font-size: clamp(17px, 2.5vw, 23px); }
+.watch-goal p { margin: 3px 0 0; font-size: 13px; line-height: 1.5; }
+.watch-goal .watch-basis { font-size: 11px; line-height: 1.55; color: var(--muted); }
+.watch-goal figure, .watch-aux figure { margin: 0; text-align: center; }
+.watch-goal figcaption, .watch-aux figcaption { font-size: 10px; color: var(--muted); }
+.watch-goal svg { width: 100%; display: block; }
+.watch-angle { position: absolute; top: 13px; left: 12px; color: var(--muted); font-size: 11px; }
+.watch-aux { width: 100%; display: flex; justify-content: center; gap: 5px; margin: -10px 0 12px; }
+.watch-aux[hidden] { display: none; }
+.watch-aux figure { width: min(30%, 126px); }
+.watch-aux svg { width: 100%; display: block; }
 .watch-grid .cube-art { width: min(100%, 420px); }
-.watch-grid .movie-player .cube-stage { padding-top: 19px; }
+.watch-grid .movie-player .cube-stage { padding-top: 5px; }
 .movie-player .move-detail { align-items: center; min-height: 62px; font-size: 14px; line-height: 1.6; font-weight: 670; }
 .watch-rail { border-left: 1px solid var(--light); padding: 1px 0 0 12px; }
 .watch-rail ol { list-style: none; padding: 0; margin: 0 0 15px; }
@@ -342,7 +354,7 @@ main:focus { outline: 0; }
   .dim-control { min-height: 42px; width: 42px; }
   .view-label select { min-height: 37px; }
   .watch-grid { grid-template-columns: minmax(0, 1fr); gap: 11px; }
-  .watch-grid .cube-art { width: min(100%, 296px); }
+  .watch-grid .cube-art { width: min(100%, 278px); }
   .watch-rail { padding: 0; border-left: none; }
   .watch-rail ol { margin-bottom: 8px; }
   .movie-player .move-detail { min-height: 49px; font-size: 13px; }

@@ -3,8 +3,8 @@ import test from "node:test";
 import { Cube, FACES, IS, MIRIS, moveGeometry } from "../src/engine/cube.js";
 import { STEPS, finalCornersDone, slotAt, workSlots } from "../src/engine/conditions.js";
 import { solveScramble } from "../src/engine/solver.js";
-import { course, focusedPositions, guides, practice, observation, observationCount } from "../src/trainer/fixtures.js";
-import { cubeSvg, rotatePoint, slotView, stickerPlacement } from "../src/trainer/diagram.js";
+import { course, focusedPositions, guides, practice, observation, observationCount, observationScene } from "../src/trainer/fixtures.js";
+import { cubeSvg, rotatePoint, slotView, stickerPlacement, teachingViews } from "../src/trainer/diagram.js";
 import { moveWords, repetitionFrames } from "../src/trainer/player.js";
 import { ruby } from "../src/trainer/reading.js";
 import { originalUrl } from "../src/trainer/sources.js";
@@ -115,6 +115,36 @@ test("観戦用の全スクランブルが実際の履歴に従い、工程を�
       assert.equal(stage.start, trace.history.slice(0, stage.from).flatMap(action => action.operations).length);
       const cube = movie.cube.apply(movie.moves.slice(0, stage.end));
       assert.ok(STEPS[i].end(cube, stage.workSlot), stage.id);
+    }
+  }
+});
+
+test("観戦する各判断のピースと行き先が主図または補助図で見える", () => {
+  for (let sample = 0; sample < observationCount; sample++) {
+    const movie = observation(sample);
+    let cube = movie.cube;
+    for (const start of new Set(movie.actionStarts)) {
+      const action = movie.frames[start];
+      const { positions, focusStickers, work, destination } = observationScene(cube, action);
+      const targets = positions.map(position =>
+        focusStickers.filter(([piece]) => piece === position).map(([, face]) => face));
+      if (destination) targets.push([destination[1]]);
+      const images = teachingViews(targets, work).map(view =>
+        cubeSvg(cube, { view, focusStickers, work, destination, shadow: false })).join("");
+      for (const position of positions) {
+        const marked = focusStickers.some(([piece, face]) => piece === position &&
+          [...images.matchAll(/data-sticker="([^"]+)"[^>]* data-watch-focus/g)].some(match => {
+            const [drawn, side] = match[1].split(":");
+            return side === face && [...drawn].sort().join("") === [...piece].sort().join("");
+          }));
+        assert.ok(marked, `${sample}/${action.rule}/${position}`);
+      }
+      cube = cube.apply(action.operations.map(move => move.token));
+      if (destination) {
+        assert.equal(cube.piece(destination[0]), action.focus[0].piece);
+        assert.ok(images.includes("data-watch-destination"));
+      }
+      assert.ok(!images.includes("<ellipse"));
     }
   }
 });

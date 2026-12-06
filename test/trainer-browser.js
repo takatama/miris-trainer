@@ -106,8 +106,7 @@ async function checkWidth() {
   assert.ok(await evalPage("document.documentElement.scrollWidth <= innerWidth"), "横スクロール");
 }
 async function checkWorkSlot() {
-  assert.equal(await read("[data-view]", "value"), "slot");
-  assert.equal(await read("[data-slot-legend]"), "作業用スロット");
+  assert.equal(await read("[data-slot-legend]"), "対象スロット");
   assert.equal(await read("[data-slot-legend]", "hidden"), false);
   assert.ok(await evalPage(`{
     const svg = document.querySelector("[data-diagram] svg");
@@ -143,6 +142,30 @@ try {
   await checkWidth();
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.key);
   assert.equal(await evalPage('document.querySelectorAll(".watch-rail [data-seek]:enabled").length'), 7);
+  assert.equal(await read(".movie-player [data-view]", "outerHTML"), undefined);
+  assert.equal(await read("[data-watch-goal]", "dataset.step"), "daisy");
+  assert.equal(await read('[data-watch-goal] [data-sticker="U:U"]', "dataset.color"), "Y");
+  await size(390, 844, true);
+  const firstActions = [...new Set(movie.actionStarts)].slice(1, 16);
+  for (const [i, start] of firstActions.entries()) {
+    await evalPage(`{
+      const forward = ${locator(moves.forward)};
+      for (let j = Number(${locator(playerDiagram)}.dataset.index); j < ${start}; j++) forward.click();
+    }`);
+    const shot = movie.frames[start];
+    assert.equal(await read("[data-watch-goal]", "dataset.step"), shot.step);
+    assert.ok(await evalPage('!!document.querySelector("[data-diagram] [data-watch-focus], [data-watch-aux] [data-watch-focus]")'), shot.rule);
+    if (i < 11) assert.ok(await evalPage('!!document.querySelector("[data-watch-destination]")'), shot.rule);
+    if (i === 0 || i === 1 || i === 7 || i === 11 || i === 12) await capture(`mobile-watch-action-${i + 1}`);
+    if (i === 11) {
+      await checkWorkSlot();
+      assert.equal(await read("[data-repetition]"), "× 1回");
+      assert.ok((await read("[data-instruction]")).includes("IS"), "準備の回転の前から手順名を見せる");
+    }
+    await checkWidth();
+  }
+  await click(moves.reset);
+  await size(1440, 1000, false);
   await capture("desktop-observation");
   const thirdStage = movie.stages[2];
   await click(`.watch-rail [data-seek="${thirdStage.start}"]`);
