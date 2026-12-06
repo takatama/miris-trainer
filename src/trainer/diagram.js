@@ -152,27 +152,32 @@ export function orbitView(from, to, fraction) {
   return [Math.cos(tilt) * Math.sin(around), Math.sin(tilt), Math.cos(tilt) * Math.cos(around)];
 }
 
-function destinationCue([x, y], focusCenters) {
-  const directions = [[0, -1], [1, 0], [-1, 0], [0, 1], [.707, -.707], [-.707, -.707]];
-  const candidates = directions.map(([dx, dy]) => {
-    const base = [x + dx * 37, y + dy * 37];
-    const clearance = Math.min(...focusCenters.map(([fx, fy]) =>
-      Math.min(Math.hypot(base[0] - fx, base[1] - fy), Math.hypot(x + dx * 20 - fx, y + dy * 20 - fy))));
-    return { dx, dy, base, clearance };
-  }).filter(({ base: [bx, by] }) => bx > 15 && bx < 345 && by > 20 && by < 275);
-  const best = candidates.find(({ clearance }) => clearance >= 24) ??
-    candidates.reduce((chosen, item) => !chosen || item.clearance > chosen.clearance ? item : chosen, null);
-  if (!best || best.clearance < 17) {
+function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
+  const dx = baseX - x;
+  const dy = baseY - y;
+  const projectedHeight = Math.hypot(dx, dy);
+  const ux = dx / (projectedHeight || 1);
+  const uy = dy / (projectedHeight || 1);
+  const limitX = (ux > 0 ? 345 - x : x - 15) / (Math.abs(ux) || Number.EPSILON);
+  const limitY = (uy > 0 ? 280 - y : y - 15) / (Math.abs(uy) || Number.EPSILON);
+  const height = Math.min(projectedHeight, Math.min(limitX, limitY) - 6);
+  const clearance = Math.min(...focusCenters.map(([fx, fy]) => {
+    const along = Math.max(0, Math.min(height + 6, (fx - x) * ux + (fy - y) * uy));
+    return Math.hypot(x + ux * along - fx, y + uy * along - fy);
+  }));
+  if (height < 12 || clearance < 17) {
     return `<g data-watch-destination aria-hidden="true"><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#fffdf3" stroke-width="6"/>
       <circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#b22031" stroke-width="3"/></g>`;
   }
-  const turn = Math.atan2(-best.dx, best.dy) * 180 / Math.PI;
+  const turn = number(Math.atan2(-dx, dy) * 180 / Math.PI);
+  const end = number(height);
+  const cap = number(8 * facing);
   return `<g data-watch-destination transform="translate(${x} ${y}) rotate(${turn})" aria-hidden="true">
     <circle cx="0" cy="0" r="4" fill="#b22031" stroke="#fffdf3" stroke-width="2"/>
     <g data-watch-cone>
-      <path d="M0 0 L-8 29 Q-8 34 0 34 Q8 34 8 29 Z" fill="#cf303d" stroke="#fffdf3" stroke-width="3.5" stroke-linejoin="round"/>
-      <path d="M0 1 L0 33 Q7 33 7 29 Z" fill="#991828"/>
-      <path d="M-7 29 Q0 24 7 29 Q7 33 0 33 Q-7 33 -7 29 Z" fill="#ee6d70"/>
+      <path d="M0 0 L-8 ${end} A8 ${cap} 0 0 0 8 ${end} Z" fill="#cf303d" stroke="#fffdf3" stroke-width="3.5" stroke-linejoin="round"/>
+      <path d="M0 1 L0 ${end} H8 Z" fill="#991828"/>
+      <path d="M-8 ${end} a8 ${cap} 0 1 0 16 0 a8 ${cap} 0 1 0 -16 0 Z" fill="#ee6d70" stroke="#fffdf3" stroke-width="1.5"/>
     </g></g>`;
 }
 
@@ -186,6 +191,7 @@ export function cubeSvg(cube, {
   const screenUp = cross(camera, screenRight);
   const factor = compact ? 63 : 57;
   const project = point => `${number(180 + factor * dot(point, screenRight))},${number(149 - factor * dot(point, screenUp))}`;
+  const screenPoint = point => project(point).split(",").map(Number);
   const chosen = new Set(focus.map(pieceKey));
   const working = new Set(work.map(pieceKey));
   const focusedStickers = new Set(focusStickers.map(([position, face]) => `${pieceKey(position)}:${face}`));
@@ -210,7 +216,7 @@ export function cubeSvg(cube, {
       const color = cube.sticker(pos, face);
       const fill = dim && !active && !highlighted && !reserved ? "#8d9594" : tone(palette[color], shades[face]);
       const stickerCenter = add(center, scale(normal, .015));
-      if (focused && destination) focusCenters.push(project(rotate(stickerCenter)).split(",").map(Number));
+      if (focused && destination) focusCenters.push(screenPoint(rotate(stickerCenter)));
       const path = plate(project, rotate(stickerCenter), rotate(tangent), rotate(vertical), .406, .068);
       const ring = highlighted || reserved ? ' stroke="#fffdf4" stroke-width="3.5"' : '';
       surface = `<path d="${path}" fill="${fill}"${ring} data-sticker="${pos}:${face}" data-color="${color}"${focused ? " data-watch-focus" : ""}/>`;
@@ -221,7 +227,9 @@ export function cubeSvg(cube, {
         surface += `<path d="${inner}" fill="none" stroke="#173d33"${style}/>`;
       }
       if (destination && pieceKey(pos) === pieceKey(destination[0]) && face === destination[1]) {
-        landing = project(rotate(stickerCenter)).split(",").map(Number);
+        const tip = rotate(stickerCenter);
+        const base = add(tip, scale(outward, .72));
+        landing = [screenPoint(tip), screenPoint(base), dot(outward, camera)];
       }
     }
     planes.push({ depth: dot(rotate(center), camera), markup: `<path d="${body}" fill="#29302d" stroke="#202924" stroke-width="1"/>${surface}` });
@@ -230,6 +238,6 @@ export function cubeSvg(cube, {
   const shade = shadow && view !== "top" ? '<ellipse cx="180" cy="267" rx="98" ry="12" fill="#40402d" opacity=".08"/><ellipse cx="180" cy="267" rx="73" ry="7" fill="#40402d" opacity=".06"/>' : "";
   const cue = !showCue || !move || fraction ? "" : /^[xyz]/.test(token) ?
     regripArrow(project, camera, move, token) : layerCue(cube, project, camera, move, token);
-  const marker = landing ? destinationCue(landing, focusCenters) : "";
+  const marker = landing ? destinationCue(...landing, focusCenters) : "";
   return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? " data-watch-preview" : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}${marker}</svg>`;
 }

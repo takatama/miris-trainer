@@ -149,6 +149,17 @@ test("観戦する各判断のピースと行き先が主図または補助図�
   }
 });
 
+test("行き先の円錐は下面・正面・右面それぞれの法線に沿う", () => {
+  const cube = new Cube();
+  for (const [face, angle] of [["D", 0], ["F", 120], ["R", -120]]) {
+    const image = cubeSvg(cube, { view: "bottom", destination: [face, face] });
+    const [, turn] = image.match(/data-watch-destination transform="translate\([^)]*\) rotate\(([^)]*)\)"/);
+    assert.ok(Math.abs(Number(turn) - angle) < 0.05, face);
+  }
+  const headOn = cubeSvg(cube, { view: "top", destination: ["U", "U"] });
+  assert.ok(headOn.includes("data-watch-destination") && !headOn.includes("data-watch-cone"));
+});
+
 test("IS / MirIS の連続回数を数え、準備の手や履歴上の判断の境界で区切る", () => {
   const moves = ["D", ...IS, ...IS, "U", ...MIRIS, ...IS, ...IS];
   const action = {};

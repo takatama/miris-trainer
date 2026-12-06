@@ -189,14 +189,15 @@ try {
     const cone = effect("[data-watch-cone]");
     [
       source?.duration,
+      source?.iterations,
       destination?.delay,
       cone?.delay,
       cone?.iterations,
       Number(getComputedStyle(diagram.querySelector("[data-watch-destination]")).opacity),
     ];
   }`);
-  const [sourceDuration, destinationDelay, floatDelay, floats, initialOpacity] = cueTiming;
-  assert.ok(sourceDuration > 0 && sourceDuration <= destinationDelay, "枠が光り終わってから行き先を出す");
+  const [sourceDuration, flashes, destinationDelay, floatDelay, floats, initialOpacity] = cueTiming;
+  assert.ok(flashes === 2 && sourceDuration > 0 && sourceDuration * flashes <= destinationDelay, "枠が2回光り終わってから行き先を出す");
   assert.ok(floatDelay > destinationDelay && floats === 2, "円錐を表示してから2回だけ浮かせる");
   assert.equal(initialOpacity, 0, "枠が光る間は円錐を隠す");
   await size(320, 740, true);
