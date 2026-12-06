@@ -241,7 +241,7 @@ function basicsLesson(section, selected, saved) {
 const watchGuides = [
   ["黄色のまわりに白を4つ", "まん中の1色のピースが「センター」。辺にある2色のピースが「エッジ」です。"],
   ["白十字を作り、横の色も合わせる", "白が十字に見えたら、横の色もまん中と合っているか確かめます。"],
-  ["エッジとコーナーの組を3つそろえる", "辺のエッジと角のコーナーが入る場所が「スロット」。いま使う場所を破線で囲みます。"],
+  ["エッジとコーナーの組を3つそろえる", "上段で白いコーナーを探します。白以外の2色と同じセンターの間が、入れる「スロット」です。"],
   ["黄色のまわりに黄色を4つ", "残した1か所が「作業用スロット」。ここから黄色のエッジを上へ送ります。"],
   ["黄色十字の横の色を合わせる", ""],
   ["エッジをそろえ、残りを角2つに", ""],
@@ -326,7 +326,8 @@ function render() {
     content = basicsLesson(section, selected, saved);
   } else if (section === "watch") {
     selected = observation(detail - 1);
-    saved = progress.players[routingKey];
+    const watched = progress.players[routingKey];
+    saved = watched?.source === selected.source ? watched : undefined;
     content = watchPage(selected, saved, detail);
   } else if (section === "review") {
     content = reviewPage();

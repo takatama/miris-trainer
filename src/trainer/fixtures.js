@@ -113,6 +113,22 @@ export function slotCaption(step, rule) {
   return step === "three-slots" && !rule?.startsWith("reserve") ? "対象スロット" : "作業用スロット";
 }
 
+function yellowPlacement(cube, action) {
+  const moves = tokens(action);
+  const n = moves.length - IS.length;
+  const landing = moves[n] === IS[0] ? "UR" : "UL";
+  const clearAt = moves.slice(0, n).findIndex(token => token.startsWith("U"));
+  const oriented = cube.apply(moves.slice(0, clearAt === -1 ? n : clearAt));
+  const beforePosition = position => [`U${FACES.find(face => cube.center(face) === oriented.center(position[1]))}`, "U"];
+  const focus = action.focus[0].piece;
+  const finish = focus.includes("Y") ? cube.apply(moves).locate(focus) : null;
+  const detour = clearAt >= 0 && oriented.sticker(landing, "U") === "Y" ? {
+    piece: oriented.piece(landing), blocked: beforePosition(landing), clearAt, prepareAt: n,
+    landing: [landing, "U"], finish: finish ? [finish, "U"] : undefined,
+  } : null;
+  return { destination: finish ? beforePosition(finish) : undefined, detour };
+}
+
 export function observationScene(cube, action, includeDestination = true) {
   const moving = action?.focus ?? [];
   const whiteEdge = ["daisy", "white-cross"].includes(action?.step);
@@ -124,16 +140,19 @@ export function observationScene(cube, action, includeDestination = true) {
   });
   const work = workPositions(cube, displayedSlot(action));
   let destination;
-  const feedingYellow = action?.step === "yellow-cross" && action.rule.startsWith("feed-") && moving[0]?.piece.includes("Y");
-  if (includeDestination && (whiteEdge || feedingYellow) && moving.length) {
-    const after = cube.apply(tokens(action));
-    const target = after.locate(moving[0].piece);
+  let detour;
+  if (includeDestination && action?.step === "yellow-cross" && action.rule.startsWith("feed-")) {
+    const placement = yellowPlacement(cube, action);
+    detour = placement.detour;
+    destination = placement.destination;
+  } else if (includeDestination && whiteEdge && moving.length) {
+    const target = cube.apply(tokens(action)).locate(moving[0].piece);
     if (target && target !== positions[0]) {
       const face = target.match(/[UD]/)?.[0] ?? [...target].find(face => !/[UD]/.test(face));
-      if (!feedingYellow || (face === "U" && after.sticker(target, "U") === "Y")) destination = [target, face];
+      destination = [target, face];
     }
   }
-  return { positions, focusStickers, work, destination };
+  return { positions, focusStickers, work, destination, detour };
 }
 
 export function observationWords(action) {
@@ -174,9 +193,8 @@ export function workPositions(cube, workSlot) {
   return slot ? [slot.corner, slot.edge] : [];
 }
 
-// Open on a solve that includes all seven stages. Later examples also show
-// that a stage can already be complete and require no turns.
-const observationRuns = [runs[2], ...runs.filter((_, index) => index !== 2)];
+// Seed 159 shows all seven stages and starts STEP 3 with both matching pieces on top.
+const observationRuns = [runs[5], runs[2], ...runs.slice(0, 2), ...runs.slice(3, 5)];
 export const observationCount = observationRuns.length;
 
 export function observation(index = 0) {

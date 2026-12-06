@@ -332,7 +332,7 @@ main:focus { outline: 0; }
 }
 [data-watch-preview="destination"] { --watch-destination-delay: 0ms; }
 [data-watch-preview]:not([data-watch-preview="destination"]) [data-watch-focus-ring] { animation: watch-source-pulse var(--watch-flash-time) ease-in-out 2; }
-[data-watch-preview] [data-watch-destination] { animation: watch-destination-in var(--watch-reveal-time) ease-out var(--watch-destination-delay) both; }
+[data-watch-preview] :is([data-watch-destination], [data-watch-blocked]) { animation: watch-destination-in var(--watch-reveal-time) ease-out var(--watch-destination-delay) both; }
 [data-watch-preview] [data-watch-cone] { animation: watch-cone-float 540ms ease-in-out calc(var(--watch-destination-delay) + var(--watch-reveal-time)) 2; }
 [data-watch-slot-preview] [data-watch-focus-ring] { animation: watch-source-pulse 280ms ease-in-out 2; }
 [data-watch-slot-preview] [data-work-slot] { animation: watch-slot-pulse 350ms ease-in-out 560ms; }

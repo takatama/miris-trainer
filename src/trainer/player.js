@@ -109,11 +109,12 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       const focusFaces = ({ positions, focusStickers }) => positions.map(position =>
         focusStickers.filter(([piece]) => piece === position).map(([, face]) => face)).filter(faces => faces.length);
       const targets = focusFaces(scene);
-      if (scene.destination) targets.push([scene.destination[1]]);
+      const marked = scene.detour?.blocked ?? scene.destination;
+      if (marked) targets.push([marked[1]]);
       const finalViews = shot.lookFrom === undefined ? null :
         teachingViews([["U"], ...focusFaces(observationScene(states[shot.lookFrom], shot, false))]);
-      const angles = shot.step === "three-slots" ? [] : teachingViews(targets, scene.destination ? [] : scene.work);
-      const destinationView = scene.destination ? angles[1] : undefined;
+      const angles = shot.step === "three-slots" ? [] : teachingViews(targets, marked ? [] : scene.work);
+      const destinationView = marked ? angles[1] : undefined;
       scenes.set(start, { ...scene, views: angles, finalViews, destinationView });
     }
   }
@@ -157,7 +158,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     return ease(t);
   };
   const action = name => container.querySelector(`[data-action="${name}"]`);
-  const save = () => persist({ index, sourceIndex: example.originalIndices?.[index], cameraOverride, dim, loop });
+  const save = () => persist({ index, source: example.source, sourceIndex: example.originalIndices?.[index], cameraOverride, dim, loop });
   function watchCamera(target) {
     if (target === cameraTarget && !(orbitFrame && reduced.matches)) return displayedCamera;
     cancelAnimationFrame(orbitFrame);
@@ -230,8 +231,18 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       clearTimeout(previewTimer);
       previewTimer = 0;
     }
-    const destination = previewing && !waitingForDestination ? scene?.destination : undefined;
-    const previewDestination = waitingForDestination ? "source" : destination && (destinationView ? "destination" : "together");
+    const detour = scene?.detour;
+    const frameInAction = index - start;
+    const clearing = detour && playing && frameInAction === detour.clearAt;
+    const clearingPiece = clearing ? cube.locate(detour.piece) : undefined;
+    const blocked = detour && previewing && !waitingForDestination ? detour.blocked :
+      detour && playing && frameInAction <= detour.clearAt && !fraction && !orbitFrame ?
+        [cube.locate(detour.piece), "U"] : undefined;
+    const cleared = detour && playing && frameInAction === detour.prepareAt && !fraction;
+    const destination = cleared && scene.destination ? detour.finish :
+      previewing && !waitingForDestination && !detour ? scene?.destination : undefined;
+    const previewDestination = waitingForDestination ? "source" :
+      destination || blocked ? (destinationView || clearing || cleared ? "destination" : "together") : undefined;
     const hands = repetitions[index];
     const inHands = slotLesson && hands && (playing || index > start);
     const slotPreview = slotLesson && !elapsed && !fraction && !orbitFrame ?
@@ -240,15 +251,16 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       positions.slice(inHands ? 1 : 0, inHands ? 2 : 1) : positions;
     const focusStickers = slotLesson ? attention.flatMap(position => [...position].map(face => [position, face])) :
       annotations?.focusStickers;
-    const options = { focus: positions, dim, work, focusStickers,
-      destination, previewDestination, slotPreview, shadow: !example.movie };
+    const options = { focus: positions, dim, work,
+      focusStickers: clearingPiece ? [...(focusStickers ?? []), [clearingPiece, "U"]] : focusStickers,
+      destination, blocked, previewDestination, slotPreview, shadow: !example.movie };
     diagram.innerHTML = cubeSvg(cube, { ...options, view: drawView, token: isFramingTurn(index) ? undefined : token, fraction, showCue });
     diagram.dataset.state = cube.key;
     diagram.dataset.index = index;
     if (full && example.movie) {
       container.querySelector("[data-watch-angle]").hidden = Boolean(orbitFrame) || !camera?.startsWith("bottom");
       const auxiliary = container.querySelector("[data-watch-aux]");
-      const extra = scene?.destination ? [] : angles?.slice(1) ?? [];
+      const extra = scene?.destination || detour ? [] : angles?.slice(1) ?? [];
       auxiliary.hidden = !extra.length;
       auxiliary.innerHTML = extra.map(view => {
         const label = view.startsWith("bottom") ? "下から見た図" : "別の角度";
@@ -289,9 +301,12 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
         ruby("右の4手と左の4手は鏡うつし。4手で1回です。") + "</span>" : "";
       const motion = shot?.step === "three-slots" && selections.length ?
         `<span>${ruby(`破線のスロットを手前にして、上段と${handDetails[selections[0].name].face}を交互に回します。`)}</span>` : "";
-      const yellowDestination = shot?.step === "yellow-cross" && scenes.get(start)?.destination ?
-        `<span>${ruby("黄色いエッジは上段の赤い印へ移ります。")}</span>` : "";
-      instruction = planned + ruby(observationWords(shot)) + yellowDestination + motion + note;
+      const scene = scenes.get(start);
+      let description = observationWords(shot);
+      if (scene?.detour && index - start < scene.detour.prepareAt) description = "×の場所にはすでに黄色があります。上段を回してよけます。";
+      else if (shot?.step === "yellow-cross" && scene?.destination) description = "スロットにある黄色いエッジを、上段の赤い印へ送ります。";
+      else if (scene?.detour) description = "できている黄色をよけました。作業用スロットに次のエッジを受け取ります。";
+      instruction = planned + ruby(description) + motion + note;
     } else if (detail) {
       instruction = heading + (group ?
         `<span>${ruby(detail.name)} · ${ruby(detail.direction)}</span><span>${ruby(detail.tip)}</span>` :

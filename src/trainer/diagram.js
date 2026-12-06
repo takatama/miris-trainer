@@ -186,7 +186,7 @@ function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
 }
 
 export function cubeSvg(cube, {
-  view, focus = [], work = [], focusStickers = [], destination, token, fraction = 0, dim = false, shadow = true,
+  view, focus = [], work = [], focusStickers = [], destination, blocked, token, fraction = 0, dim = false, shadow = true,
   label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false, slotPreview,
 } = {}) {
   view = view ?? slotView(work);
@@ -204,6 +204,7 @@ export function cubeSvg(cube, {
   const planes = [];
   const focusCenters = [];
   let landing;
+  let obstruction;
   for (const { point, face, normal, tangent, vertical, sticker } of cubieFaces) {
     const active = Boolean(move?.includes(point));
     const rotate = vector => active && angle ? rotatePoint(vector, move.axis, angle) : vector;
@@ -233,6 +234,9 @@ export function cubeSvg(cube, {
           surface += `<path d="${path}" fill="none" stroke="#fffdf4" stroke-width="2.5" data-watch-focus-ring/>`;
         }
       }
+      if (blocked && pieceKey(pos) === pieceKey(blocked[0]) && face === blocked[1]) {
+        obstruction = screenPoint(rotate(stickerCenter));
+      }
       if (destination && pieceKey(pos) === pieceKey(destination[0]) && face === destination[1]) {
         const tip = rotate(stickerCenter);
         const base = add(tip, scale(outward, .72));
@@ -246,5 +250,9 @@ export function cubeSvg(cube, {
   const cue = !showCue || !move || fraction ? "" : /^[xyz]/.test(token) ?
     regripArrow(project, camera, move, token) : layerCue(cube, project, camera, move, token);
   const marker = landing ? destinationCue(...landing, focusCenters) : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? ` data-watch-preview="${previewDestination}"` : ""}${slotPreview ? ` data-watch-slot-preview="${slotPreview}"` : ""}${landing ? ` data-watch-destination-face="${destination[1]}"` : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}${marker}</svg>`;
+  const blockedMark = obstruction ? `<g transform="translate(${obstruction.join(" ")})" data-watch-blocked aria-hidden="true">
+    <path d="M-7 -7 L7 7 M7 -7 L-7 7" fill="none" stroke="#fffdf3" stroke-width="8" stroke-linecap="round"/>
+    <path d="M-7 -7 L7 7 M7 -7 L-7 7" fill="none" stroke="#b22031" stroke-width="4.5" stroke-linecap="round"/>
+  </g>` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? ` data-watch-preview="${previewDestination}"` : ""}${slotPreview ? ` data-watch-slot-preview="${slotPreview}"` : ""}${landing ? ` data-watch-destination-face="${destination[1]}"` : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}${marker}${blockedMark}</svg>`;
 }

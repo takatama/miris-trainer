@@ -178,9 +178,10 @@ try {
       assert.ok(await read("[data-diagram] [data-watch-focus]", "outerHTML"), "注目ピースがスロットと同じ図にある");
     }
     if (shot.step === "three-slots" && start === movie.stages[2].start) {
-      assert.equal(await read("[data-slot-legend]"), "取り出すスロット");
-      assert.equal(await read("[data-repetition]"), "× 1回");
-      assert.ok((await read("[data-instruction]")).includes("IS"), "準備の回転の前から手順名を見せる");
+      assert.ok(shot.rule.startsWith("insert-corner"), "STEP 3の最初は上段の白コーナーを入れる");
+      assert.ok(shot.focus[0].position.includes("U"));
+      assert.equal(await read("[data-slot-legend]"), "対象スロット");
+      assert.ok((await read("[data-watch-goal]")).includes("上段で白いコーナーを探します"));
     }
     if (shot.step === "three-slots" && ["extract-edge", "insert-corner-left"].includes(shot.rule)) {
       const movedFace = shot.rule === "extract-edge" ? "R" : "L";
@@ -285,12 +286,22 @@ try {
   const yellowCross = movie.stages[3];
   await click(`.watch-rail [data-seek="${yellowCross.start}"]`);
   const yellowMove = movie.frames.findIndex(frame =>
-    frame.step === "yellow-cross" && frame.focus[0]?.piece.includes("Y"));
+    frame.step === "yellow-cross" && frame.rule.endsWith("-with-space") && frame.focus[0]?.piece.includes("Y"));
   await advanceTo(yellowMove);
-  await until(async () => !!await read('[data-diagram] [data-watch-destination-face="U"]', "outerHTML"),
-    "黄色エッジを上げる場面も同じ図で行き先を示す");
+  const blockedMark = "[data-diagram] [data-watch-blocked]";
+  await until(async () => !!await read(blockedMark, "outerHTML"), "黄色の先客を×で示す");
+  assert.equal(await read(marker, "outerHTML"), undefined);
   assert.equal(await read("[data-watch-aux]", "hidden"), true);
-
+  assert.ok((await read("[data-instruction]")).includes("×の場所"));
+  await capture("mobile-yellow-cross-blocked");
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await click(moves.play);
+  const clearAt = yellowMove + movie.frames[yellowMove].operations.findIndex(({ token }) => token.startsWith("U"));
+  await until(async () => await index() === clearAt && !!await read(blockedMark, "outerHTML"), "×がある状態から上段を回してよける");
+  await until(async () => await index() > clearAt && !!await read(marker, "outerHTML"), "よけてから新しい黄色の行き先を示す");
+  assert.equal(await read(blockedMark, "outerHTML"), undefined);
+  await capture("mobile-yellow-cross-cleared");
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await click(moves.reset);
   await size(1440, 1000, false);
   await capture("desktop-observation");
@@ -299,28 +310,29 @@ try {
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, thirdStage.start)).key);
   assert.equal(await evalPage('Number(document.querySelector(".watch-rail [aria-current=step]").dataset.seek)'), thirdStage.start);
   assert.equal(await read("[data-watch-source]", "href"), "https://cube.rider.biz/#thCE");
-  assert.equal(await read("[data-slot-legend]"), "取り出すスロット");
-  await checkWorkSlot("取り出すスロット");
+  assert.equal(await read("[data-slot-legend]"), "対象スロット");
+  await checkWorkSlot();
   const chapterActionEnd = thirdStage.start + movie.frames[thirdStage.start].operations.length;
   const beforeAction = await read("[data-instruction]");
   assert.ok(beforeAction);
   assert.equal(await read(moves.play), "この動きを見る");
   assert.equal(await read(moves.loop), undefined);
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-  const rightStart = repetitionFrames(movie).find(group => group?.start > thirdStage.start).start;
+  const firstHand = repetitionFrames(movie).find(group => group?.start > thirdStage.start);
   const visibleBefore = Number.parseInt(await read("[data-count]"), 10);
   await click(moves.forward);
-  assert.equal(await index(), rightStart + 1, "1手進むで横の持ち替えを飛ばして最初の面を回す");
+  assert.equal(await index(), firstHand.start, "1手進むで上段を回し、横の持ち替えを飛ばす");
   assert.equal(Number.parseInt(await read("[data-count]"), 10), visibleBefore + 1);
   await click(moves.back);
-  assert.equal(await index(), rightStart);
+  assert.equal(await index(), thirdStage.start);
   assert.equal(Number.parseInt(await read("[data-count]"), 10), visibleBefore);
   await click(`.watch-rail [data-seek="${thirdStage.start}"]`);
   assert.equal(await read("[data-diagram] [data-cue]", "outerHTML"), undefined);
   await click(moves.play);
-  await until(async () => await index() === rightStart && await read("[data-diagram] [data-cue]", "dataset.direction") === "U",
-    "横の持ち替えの矢印や待ち時間を挟まず、右の4手を予告", 8);
-  await checkWorkSlot("取り出すスロット");
+  await until(async () => await index() === firstHand.start &&
+    await read("[data-diagram] [data-cue]", "dataset.direction") === movie.moves[firstHand.start],
+    "位置合わせに続けて4手を予告");
+  await checkWorkSlot();
   const slotTiming = await evalPage(`{
     const diagram = document.querySelector("[data-diagram]");
     const pulse = selector => diagram.querySelector(selector)?.getAnimations()[0]?.effect.getTiming();

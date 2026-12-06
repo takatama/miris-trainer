@@ -134,7 +134,7 @@ test("観戦する各判断のピースと行き先が主図または補助図�
     let cube = movie.cube;
     for (const start of new Set(movie.actionStarts)) {
       const action = movie.frames[start];
-      const { positions, focusStickers, work, destination } = observationScene(cube, action);
+      const { positions, focusStickers, work, destination, detour } = observationScene(cube, action);
       const targets = positions.map(position =>
         focusStickers.filter(([piece]) => piece === position).map(([, face]) => face));
       if (destination) targets.push([destination[1]]);
@@ -151,7 +151,17 @@ test("観戦する各判断のピースと行き先が主図または補助図�
       if (action.rule.startsWith("extract-")) {
         assert.ok(work.some(position => [...position].sort().join("") === [...positions[0]].sort().join("")));
       }
-      cube = cube.apply(action.operations.map(move => move.token));
+      const before = cube;
+      const moves = action.operations.map(move => move.token);
+      cube = cube.apply(moves);
+      if (detour) {
+        const prepared = before.apply(moves.slice(0, detour.prepareAt));
+        const clearing = before.apply(moves.slice(0, detour.clearAt));
+        assert.equal(before.sticker(...detour.blocked), "Y");
+        assert.equal(clearing.piece(detour.landing[0]), detour.piece);
+        assert.notEqual(prepared.sticker(...detour.landing), "Y");
+        assert.equal(cube.sticker(cube.locate(detour.piece), "U"), "Y", "よけた黄色は上向きのまま");
+      }
       if (["lift-from-bottom", "half-from-bottom"].includes(action.rule)) {
         assert.ok(positions[0].includes("D"));
         assert.equal(destination[1], "U");
@@ -163,8 +173,11 @@ test("観戦する各判断のピースと行き先が主図または補助図�
           assert.equal(movie.frames[action.lookFrom], action);
         }
       }
-      if (action.step === "yellow-cross" && destination) assert.equal(cube.sticker(...destination), "Y");
-      if (destination) {
+      if (action.step === "yellow-cross" && destination) {
+        const face = FACES.find(face => cube.center(face) === before.center(destination[0][1]));
+        assert.equal(cube.sticker(`U${face}`, "U"), "Y");
+        assert.equal(cube.piece(`U${face}`), action.focus[0].piece);
+      } else if (destination) {
         if (action.step === "white-cross") {
           assert.equal(destination[1], "D");
           assert.equal(cube.sticker(...destination), "W");
