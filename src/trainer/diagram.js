@@ -123,14 +123,14 @@ export function slotView(positions, fallback = "front") {
 const visible = (view, faces) => faces.some(face => dot(unit(cameras[view]), faceNormals[face]) >= .28);
 
 // Each item is a set of faces on which an annotation can be read.
-export function teachingViews(items, work = [], fixedView) {
+export function teachingViews(items, work = []) {
   const candidates = ["front", "left", "back", "backRight", "bottom", "bottomLeft", "bottomBack", "bottomRight", "top"];
   const bestView = pending => {
     const score = view => pending.filter(faces => visible(view, faces)).length * 2 +
       Number(Boolean(pending.length && visible(view, pending[0])));
     return candidates.reduce((best, view) => score(view) > score(best) ? view : best);
   };
-  const main = fixedView ?? (work.length ? slotView(work) : bestView(items));
+  const main = work.length ? slotView(work) : bestView(items);
   const views = [main];
   let pending = items.filter(faces => !visible(main, faces));
   while (pending.length) {
@@ -142,6 +142,11 @@ export function teachingViews(items, work = [], fixedView) {
 }
 
 const cameraVector = view => Array.isArray(view) ? view : cameras[view] ?? cameras.front;
+
+export function regripView(view, token, fraction) {
+  const { axis, turns } = moveGeometry(token);
+  return rotatePoint(cameraVector(view), axis, turns * Math.PI / 2 * fraction);
+}
 
 export function orbitView(from, to, fraction) {
   const angles = view => {

@@ -358,12 +358,6 @@ main:focus { outline: 0; }
 .watch-aux { width: 100%; display: flex; justify-content: center; gap: 5px; margin: -10px 0 12px; }
 .watch-aux[hidden] { display: none; }
 .watch-aux figure { width: min(30%, 126px); }
-.watch-aux:is([data-inset-side="left"], [data-inset-side="right"]) {
-  position: absolute; bottom: 10px; width: min(80px, 21vw); margin: 0; pointer-events: none;
-}
-.watch-aux[data-inset-side="left"] { left: 7px; }
-.watch-aux[data-inset-side="right"] { right: 7px; }
-.watch-aux:is([data-inset-side="left"], [data-inset-side="right"]) figure { width: 100%; }
 .watch-aux svg { width: 100%; display: block; }
 .watch-grid .cube-art { width: min(100%, 420px); }
 .watch-grid .movie-player .cube-stage { padding-top: 5px; }

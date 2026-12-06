@@ -177,6 +177,30 @@ test("観戦する各判断のピースと行き先が主図または補助図�
   }
 });
 
+test("STEP 3 の開始と4手の直前に、使うスロットと注目ピースが同じ図に見える", () => {
+  for (let sample = 0; sample < observationCount; sample++) {
+    const movie = observation(sample);
+    const groups = repetitionFrames(movie);
+    for (const start of new Set(movie.actionStarts)) {
+      const shot = movie.frames[start];
+      if (shot.step !== "three-slots") continue;
+      const hand = groups.slice(start, start + shot.operations.length).find(Boolean);
+      for (const index of new Set([start, hand?.start ?? start])) {
+        const cube = movie.cube.apply(movie.moves.slice(0, index));
+        const { positions, work } = observationScene(cube, shot, false);
+        const focusStickers = positions.flatMap(position => [...position].map(face => [position, face]));
+        const image = cubeSvg(cube, { view: slotView(work), work, focusStickers });
+        assert.equal((image.match(/data-work-slot/g) ?? []).length, 4, shot.rule);
+        const visible = [...image.matchAll(/data-sticker="([^:]+):[^"]+"[^>]* data-watch-focus/g)]
+          .map(match => [...match[1]].sort().join(""));
+        for (const position of positions) {
+          assert.ok(visible.includes([...position].sort().join("")), `${shot.rule}: ${position}`);
+        }
+      }
+    }
+  }
+});
+
 test("行き先の円錐は下面・正面・右面それぞれの法線に沿う", () => {
   const cube = new Cube();
   for (const [face, angle] of [["D", 0], ["F", 120], ["R", -120]]) {

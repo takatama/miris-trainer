@@ -1,5 +1,5 @@
 import { IS, MIRIS, operation } from "../engine/cube.js";
-import { cubeSvg, orbitView, slotView, teachingViews } from "./diagram.js";
+import { cubeSvg, orbitView, regripView, slotView, teachingViews } from "./diagram.js";
 import { focusedPositions, observationScene, observationWords, slotCaption, workPositions } from "./fixtures.js";
 import { icon } from "./ui.js";
 import { ruby } from "./reading.js";
@@ -30,8 +30,8 @@ export function moveWords(token) {
 }
 
 const handDetails = {
-  "右の4手": { short: "IS", face: "右面", view: "FR" },
-  "左の4手": { short: "MirIS", face: "左面", view: "FL" },
+  "右の4手": { short: "IS", face: "右面" },
+  "左の4手": { short: "MirIS", face: "左面" },
 };
 
 export function repetitionFrames({ moves, frames }) {
@@ -106,18 +106,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       if (scene.destination) targets.push([scene.destination[1]]);
       const finalViews = shot.lookFrom === undefined ? null :
         teachingViews([["U"], ...focusFaces(observationScene(states[shot.lookFrom], shot, false))]);
-      const hand = shot.step === "three-slots" &&
-        repetitions.slice(start, start + shot.operations.length).find(Boolean);
-      const fixedView = hand ? handDetails[hand.name].view : undefined;
-      const views = teachingViews(targets, scene.destination ? [] : scene.work, fixedView);
-      const destinationView = scene.destination ? views[1] : undefined;
-      const startingInset = fixedView && views.length > 1 ? {
-        cube: states[start], focus: scene.positions, work: scene.work,
-        focusStickers: shot.rule.startsWith("pair-") ?
-          scene.focusStickers.filter(([position]) => position === scene.positions[0]) : scene.focusStickers,
-        side: hand.name === "右の4手" ? "right" : "left",
-      } : null;
-      scenes.set(start, { ...scene, views, finalViews, destinationView, startingInset });
+      const angles = shot.step === "three-slots" ? [] : teachingViews(targets, scene.destination ? [] : scene.work);
+      const destinationView = scene.destination ? angles[1] : undefined;
+      scenes.set(start, { ...scene, views: angles, finalViews, destinationView });
     }
   }
   const savedIndex = Math.trunc(saved?.index) || 0;
@@ -214,12 +205,15 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const positions = annotations?.positions ?? example.positions ?? focusedPositions(cube, example.focus ?? []);
     const work = annotations?.work ?? workPositions(cube, example.workSlot);
     const anchor = playing || elapsed ? states[viewAtStart] : cube;
+    const slotLesson = shot?.step === "three-slots";
+    const token = example.moves[index];
     const angles = index >= shot?.lookFrom ? scene.finalViews : scene?.views;
     const alternate = scene?.destinationView;
     const destinationView = destinationShown && alternate;
-    const camera = example.movie ? (destinationView || angles?.[0]) ?? "front" :
+    const camera = example.movie ? (slotLesson ? slotView(work) : (destinationView || angles?.[0]) ?? "front") :
       view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
-    const drawView = example.movie ? watchCamera(camera) : camera;
+    const currentView = example.movie ? watchCamera(camera) : camera;
+    const drawView = slotLesson && fraction && token?.startsWith("y") ? regripView(currentView, token, fraction) : currentView;
     const showCue = example.movie ? playing && !orbitFrame && timing().cue > 0 : !playing || timing().cue > 0;
     const previewing = !playing && !elapsed && !orbitFrame;
     waitingForDestination = Boolean(previewing && alternate && !destinationShown);
@@ -231,7 +225,6 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     }
     const destination = previewing && !waitingForDestination ? scene?.destination : undefined;
     const previewDestination = waitingForDestination ? "source" : destination && (destinationView ? "destination" : "together");
-    const slotLesson = shot?.step === "three-slots";
     const hands = repetitions[index];
     const inHands = slotLesson && hands && (playing || index > start);
     const slotPreview = slotLesson && !elapsed && !fraction && !orbitFrame ?
@@ -242,23 +235,17 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       annotations?.focusStickers;
     const options = { focus: positions, dim, work, focusStickers,
       destination, previewDestination, slotPreview, shadow: !example.movie };
-    diagram.innerHTML = cubeSvg(cube, { ...options, view: drawView, token: example.moves[index], fraction, showCue });
+    diagram.innerHTML = cubeSvg(cube, { ...options, view: drawView, token, fraction, showCue });
     diagram.dataset.state = cube.key;
     diagram.dataset.index = index;
     if (full && example.movie) {
       container.querySelector("[data-watch-angle]").hidden = Boolean(orbitFrame) || !camera?.startsWith("bottom");
       const auxiliary = container.querySelector("[data-watch-aux]");
       const extra = scene?.destination ? [] : angles?.slice(1) ?? [];
-      const { cube: insetCube, side: insetSide, ...inset } = scene?.startingInset ?? {};
-      const insetPreview = insetCube && slotPreview === "begin" ? "begin" : undefined;
-      const insetKey = insetCube ? `${start}:${dim}:${insetPreview ?? ""}` : "";
       auxiliary.hidden = !extra.length;
-      if (insetKey && insetKey === auxiliary.dataset.inset) return;
-      auxiliary.dataset.inset = insetKey;
-      auxiliary.dataset.insetSide = insetSide ?? "";
       auxiliary.innerHTML = extra.map(view => {
-        const label = insetCube ? "操作前の位置" : view.startsWith("bottom") ? "下から見た図" : "別の角度";
-        return `<figure>${cubeSvg(insetCube ?? cube, { ...options, ...inset, slotPreview: insetCube ? insetPreview : slotPreview, view, label })}
+        const label = view.startsWith("bottom") ? "下から見た図" : "別の角度";
+        return `<figure>${cubeSvg(cube, { ...options, view, label })}
           <figcaption>${ruby(label)}</figcaption></figure>`;
       }).join("");
     }
@@ -330,10 +317,25 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     resumeUntil = 0;
   }
 
+  function followSlot(from, to) {
+    const low = Math.min(from, to);
+    const high = Math.max(from, to);
+    const shot = example.frames?.[from];
+    if (shot?.step !== "three-slots" || example.frames[to] !== shot ||
+        !example.moves.slice(low, high).some(token => token.startsWith("y"))) return;
+    const { work } = observationScene(states[to], shot, false);
+    cancelAnimationFrame(orbitFrame);
+    orbitFrame = 0;
+    cameraTarget = slotView(work);
+    displayedCamera = cameraTarget;
+  }
+
   function jump(next) {
     stop();
     elapsed = 0;
-    index = Math.max(0, Math.min(length, next));
+    const target = Math.max(0, Math.min(length, next));
+    followSlot(index, target);
+    index = target;
     if (index === example.actionStarts?.[index]) previewStart = undefined;
     save();
     render();
@@ -358,6 +360,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     if (lastTime) elapsed += (now - lastTime) * getSpeed();
     lastTime = now;
     if (elapsed >= duration) {
+      followSlot(index, index + 1);
       index++;
       elapsed = 0;
       save();

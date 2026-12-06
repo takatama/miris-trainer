@@ -167,6 +167,11 @@ try {
     if (i < 2 || shot.step === "white-cross" && start === movie.stages[1].start) {
       await capture(`mobile-watch-action-${i + 1}`);
     }
+    if (shot.step === "three-slots") {
+      await checkWorkSlot(shot.rule.startsWith("extract-") ? "取り出すスロット" : "対象スロット");
+      assert.equal(await read("[data-watch-aux]", "hidden"), true);
+      assert.ok(await read("[data-diagram] [data-watch-focus]", "outerHTML"), "注目ピースがスロットと同じ図にある");
+    }
     if (shot.step === "three-slots" && start === movie.stages[2].start) {
       assert.equal(await read("[data-slot-legend]"), "取り出すスロット");
       assert.equal(await read("[data-repetition]"), "× 1回");
@@ -175,18 +180,14 @@ try {
     if (shot.step === "three-slots" && ["extract-edge", "insert-corner-left"].includes(shot.rule)) {
       const movedFace = shot.rule === "extract-edge" ? "R" : "L";
       const hand = repetitionFrames(movie).slice(start, start + shot.operations.length).find(Boolean);
-      const centerSticker = `[data-diagram] [data-sticker="${movedFace}:${movedFace}"]`;
-      const pathBefore = await evalPage(`${locator(centerSticker)}.getAttribute("d")`);
-      const insetBefore = await evalPage('document.querySelector("[data-watch-aux]").getBoundingClientRect().height');
       await evalPage(`{
         const forward = ${locator(moves.forward)};
         for (let j = ${start}; j < ${hand.start}; j++) forward.click();
       }`);
       await checkWorkSlot(movedFace === "R" ? "取り出すスロット" : "対象スロット");
       assert.ok(await read('[data-diagram] [data-watch-slot-preview="ready"]', "outerHTML"));
-      assert.equal(await evalPage(`${locator(centerSticker)}.getAttribute("d")`), pathBefore, "準備の前から同じ視点");
-      assert.equal(await evalPage('document.querySelector("[data-watch-aux]").getBoundingClientRect().height'),
-        insetBefore, "補助図の位置が途中で変わらない");
+      assert.equal(await read("[data-watch-aux]", "hidden"), true);
+      assert.ok(await read("[data-diagram] [data-watch-focus]", "outerHTML"));
       await capture(`mobile-watch-four-turns-${movedFace}`);
     }
     if (shot.rule === "pair-left") {
@@ -303,8 +304,7 @@ try {
   assert.equal(await evalPage('Number(document.querySelector(".watch-rail [aria-current=step]").dataset.seek)'), thirdStage.start);
   assert.equal(await read("[data-watch-source]", "href"), "https://cube.rider.biz/#thCE");
   assert.equal(await read("[data-slot-legend]"), "取り出すスロット");
-  const rightSticker = '[data-diagram] [data-sticker="R:R"]';
-  const rightPath = await evalPage(`${locator(rightSticker)}.getAttribute("d")`);
+  await checkWorkSlot("取り出すスロット");
   const chapterActionEnd = thirdStage.start + movie.frames[thirdStage.start].operations.length;
   const beforeAction = await read("[data-instruction]");
   assert.ok(beforeAction);
@@ -317,10 +317,12 @@ try {
   await click(moves.play);
   assert.equal(await read(moves.play), "続きを見る");
   await click(moves.play);
+  await until(async () => await index() === thirdStage.start && !await read("[data-diagram] [data-cue]", "outerHTML"),
+    "持ち替えのアニメーション中");
+  await checkWorkSlot("取り出すスロット");
   const rightStart = repetitionFrames(movie).find(group => group?.start > thirdStage.start).start;
   await until(async () => await index() === rightStart && await read("[data-diagram] [data-cue]", "dataset.direction") === "U",
-    "持ち替えを終えると同じ角度で右の4手を予告");
-  assert.equal(await evalPage(`${locator(rightSticker)}.getAttribute("d")`), rightPath, "再生中も右面の位置を保つ");
+    "持ち替えを終えるとスロットを中央にしたまま右の4手を予告");
   await checkWorkSlot("取り出すスロット");
   const slotTiming = await evalPage(`{
     const diagram = document.querySelector("[data-diagram]");
