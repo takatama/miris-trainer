@@ -188,7 +188,7 @@ try {
       const hand = repetitionFrames(movie).slice(start, start + shot.operations.length).find(Boolean);
       await advanceTo(hand.start);
       await checkWorkSlot(movedFace === "R" ? "取り出すスロット" : "対象スロット");
-      assert.ok(await read('[data-diagram] [data-watch-slot-preview="ready"]', "outerHTML"));
+      assert.equal(await read("[data-diagram] [data-cue]", "dataset.direction"), movie.moves[hand.start]);
       assert.equal(await read("[data-watch-aux]", "hidden"), true);
       assert.ok(await read("[data-diagram] [data-watch-focus]", "outerHTML"));
       await capture(`mobile-watch-four-turns-${movedFace}`);
@@ -384,21 +384,24 @@ try {
   assert.equal(await index(), thirdStage.start);
   assert.equal(Number.parseInt(await read("[data-count]"), 10), visibleBefore);
   await click(`.watch-rail [data-seek="${thirdStage.start}"]`);
-  assert.equal(await read("[data-diagram] [data-cue]", "outerHTML"), undefined);
+  const cueState = () => evalPage(`{
+    const diagram = document.querySelector("[data-diagram]");
+    const guides = [...diagram.querySelectorAll("[data-watch-focus-ring], [data-work-slot], [data-cue]")];
+    return [guides.map(guide => guide.outerHTML), diagram.getAnimations({ subtree: true }).length];
+  }`);
+  const waitingCue = await cueState();
+  assert.ok(waitingCue[0].length);
+  assert.equal(waitingCue[1], 0, "待機中に同じ案内を点滅させない");
+  assert.equal(await read("[data-diagram] [data-cue]", "dataset.direction"), movie.moves[thirdStage.start]);
   await click(moves.play);
+  assert.deepEqual(await cueState(), waitingCue, "再生を押しても同じ案内を出し直さない");
+  await until(async () => await read(playerDiagram, "dataset.phase") === "arrival", "位置合わせの到達を確認する");
+  assert.deepEqual(await cueState(), [[], 0], "到達画面は盤面だけを見せる");
   await until(async () => await index() === firstHand.start &&
     await read("[data-diagram] [data-cue]", "dataset.direction") === movie.moves[firstHand.start],
-    "位置合わせに続けて4手を予告");
+    "位置合わせの到達後に4手を予告");
   await checkWorkSlot();
-  const slotTiming = await evalPage(`{
-    const diagram = document.querySelector("[data-diagram]");
-    const pulse = selector => diagram.querySelector(selector)?.getAnimations()[0]?.effect.getTiming();
-    const source = pulse("[data-watch-focus-ring]");
-    const work = pulse("[data-work-slot]");
-    [source?.duration, source?.iterations, work?.delay];
-  }`);
-  const [pulseDuration, pulseCount, slotDelay] = slotTiming;
-  assert.ok(pulseCount === 2 && pulseDuration * pulseCount <= slotDelay, "注目ピースのあとでスロットを光らせる");
+  assert.equal((await cueState())[1], 0, "次の手の案内は静止表示する");
   await pause(260);
   assert.equal(await read("[data-instruction]"), beforeAction, "再生を押しても操作の説明を保つ");
   await click(moves.play);

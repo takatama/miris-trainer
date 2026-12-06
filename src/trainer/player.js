@@ -206,10 +206,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   function draw(fraction, full = false) {
     if (arrivalElapsed !== null) {
       const cube = states[index + 1];
-      const result = observationScene(cube, example.frames[index], false);
       diagram.innerHTML = cubeSvg(cube, {
-        view: displayedCamera, focus: result.positions, focusStickers: result.focusStickers,
-        work: result.work, dim, shadow: false,
+        view: displayedCamera, shadow: false,
       });
       diagram.dataset.state = cube.key;
       diagram.dataset.phase = "arrival";
@@ -244,7 +242,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const camera = example.movie ? (centeredSlot(shot?.step) ? slotView(work) : (destinationView || angles?.[0]) ?? "front") :
       view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
     const drawView = example.movie ? watchCamera(camera) : camera;
-    const showCue = example.movie ? playing && !orbitFrame && timing().cue > 0 : !playing || timing().cue > 0;
+    const showCue = example.movie ? (playing || slotLesson) && !orbitFrame && elapsed < timing().cue : !playing || timing().cue > 0;
     const previewing = !playing && !elapsed && !orbitFrame;
     waitingForDestination = Boolean(previewing && alternate && !destinationShown);
     if (waitingForDestination && reduced.matches) {
@@ -266,16 +264,14 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const previewDestination = waitingForDestination ? "source" :
       destination || blocked ? (destinationView || clearing || cleared || (cornerDestination && playing) ? "destination" : "together") : undefined;
     const insertingCorner = cornerLesson && hands && shot.rule.startsWith("place-yellow-");
-    const inHands = slotLesson && hands && (playing || index > start);
-    const slotPreview = slotLesson && !elapsed && !fraction && !orbitFrame ?
-      (inHands && index === hands.start ? "ready" : index === start ? "begin" : undefined) : undefined;
+    const inHands = slotLesson && hands && index > start;
     const attention = slotLesson && shot.rule.startsWith("pair-") ?
       positions.slice(inHands ? 1 : 0, inHands ? 2 : 1) : positions;
     const focusStickers = slotLesson || settingCorner ? attention.flatMap(position => [...position].map(face => [position, face])) :
       annotations?.focusStickers.filter(([position]) => !insertingCorner || position === positions[0]);
     const options = { focus: insertingCorner ? positions.slice(0, 1) : positions, dim, work, fixedWork: cornerWork,
       focusStickers: clearingPiece ? [...(focusStickers ?? []), [clearingPiece, "U"]] : focusStickers,
-      destination, blocked, previewDestination, slotPreview, shadow: !example.movie };
+      destination, blocked, previewDestination, shadow: !example.movie };
     diagram.innerHTML = cubeSvg(cube, { ...options, view: drawView, token: isFramingTurn(index) ? undefined : token, fraction, showCue });
     diagram.dataset.state = cube.key;
     diagram.dataset.index = index;
