@@ -5,6 +5,7 @@ const shades = { U: 1.05, D: .96, F: 1, B: .95, R: .91, L: .97 };
 const cameras = { front: [1.55, 1.45, 2.55], left: [-1.55, 1.45, 2.55],
   back: [-1.55, 1.45, -2.55], backRight: [1.55, 1.45, -2.55], bottom: [2.1, -2.1, 2.1], top: [0, 2.7, .001],
   rightHand: [3.2, 1.25, 1.05], leftHand: [-3.2, 1.25, 1.05],
+  rightHandBack: [3.2, 1.25, -1.05], leftHandBack: [-3.2, 1.25, -1.05],
   goalBottom: [1.4, -2.35, 1.4],
   bottomLeft: [-2.1, -2.1, 2.1], bottomBack: [-2.1, -2.1, -2.1], bottomRight: [2.1, -2.1, -2.1],
   FR: [2.1, 1.45, 2.1], FL: [-2.1, 1.45, 2.1], BL: [-2.1, 1.45, -2.1], BR: [2.1, 1.45, -2.1] };
@@ -121,16 +122,23 @@ export function slotView(positions, fallback = "front") {
   return edge ? pieceKey(edge) : fallback;
 }
 
+const visible = (view, faces) => faces.some(face => dot(unit(cameras[view]), faceNormals[face]) >= .28);
+
+export function handTeachingView(preferred, items) {
+  const back = `${preferred}Back`;
+  const score = view => items.filter(faces => visible(view, faces)).length;
+  return score(back) > score(preferred) ? back : preferred;
+}
+
 // Each item is a set of faces on which an annotation can be read.
-export function teachingViews(items, work = []) {
+export function teachingViews(items, work = [], fixedView) {
   const candidates = ["front", "left", "back", "backRight", "bottom", "bottomLeft", "bottomBack", "bottomRight", "top"];
-  const visible = (view, faces) => faces.some(face => dot(unit(cameras[view]), faceNormals[face]) >= .28);
   const bestView = pending => {
     const score = view => pending.filter(faces => visible(view, faces)).length * 2 +
       Number(Boolean(pending.length && visible(view, pending[0])));
     return candidates.reduce((best, view) => score(view) > score(best) ? view : best);
   };
-  const main = work.length ? slotView(work) : bestView(items);
+  const main = fixedView ?? (work.length ? slotView(work) : bestView(items));
   const views = [main];
   let pending = items.filter(faces => !visible(main, faces));
   while (pending.length) {
@@ -144,6 +152,7 @@ export function teachingViews(items, work = []) {
 const cameraVector = view => view?.direction ?? cameras[view] ?? cameras.front;
 const cameraFocus = view => view?.focus ?? {
   rightHand: [1.49, 0, 0], leftHand: [-1.49, 0, 0],
+  rightHandBack: [1.49, 0, 0], leftHandBack: [-1.49, 0, 0],
 }[view] ?? [0, 0, 0];
 
 export function orbitView(from, to, fraction) {
