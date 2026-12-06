@@ -181,10 +181,40 @@ try {
   assert.equal(await index(), lowerEdge, "次の手順の再生を始めない");
   assert.ok(await read("[data-diagram] [data-watch-focus]", "outerHTML"));
   assert.equal(await read("[data-watch-angle]", "hidden"), false);
+  const cueTiming = await evalPage(`{
+    const diagram = document.querySelector("[data-diagram]");
+    const effect = selector => diagram.querySelector(selector)?.getAnimations()[0]?.effect.getTiming();
+    const source = effect("[data-watch-focus-ring]");
+    const destination = effect("[data-watch-destination]");
+    const cone = effect("[data-watch-cone]");
+    [
+      source?.duration,
+      destination?.delay,
+      cone?.delay,
+      cone?.iterations,
+      Number(getComputedStyle(diagram.querySelector("[data-watch-destination]")).opacity),
+    ];
+  }`);
+  const [sourceDuration, destinationDelay, floatDelay, floats, initialOpacity] = cueTiming;
+  assert.ok(sourceDuration > 0 && sourceDuration <= destinationDelay, "枠が光り終わってから行き先を出す");
+  assert.ok(floatDelay > destinationDelay && floats === 2, "円錐を表示してから2回だけ浮かせる");
+  assert.equal(initialOpacity, 0, "枠が光る間は円錐を隠す");
+  await size(320, 740, true);
+  await checkWidth();
+  await until(async () => await evalPage(`{
+    const mark = document.querySelector("[data-diagram] [data-watch-destination]");
+    Number(getComputedStyle(mark).opacity) === 1;
+  }`), "円錐が現れる");
+  await capture("mobile-320-watch-destination");
+  await size(390, 844, true);
   await capture("mobile-watch-after-camera-orbit");
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await click(moves.back);
   assert.equal(await cameraBusy(), false, "視覚効果を減らす設定では視点をすぐ表示");
+  assert.equal(await evalPage(`{
+    const mark = document.querySelector("[data-diagram] [data-watch-destination]");
+    getComputedStyle(mark).animationName;
+  }`), "none", "視覚効果を減らす設定では行き先を静止表示");
   await click(moves.reset);
   await size(1440, 1000, false);
   await capture("desktop-observation");

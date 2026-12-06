@@ -135,11 +135,11 @@ export function observationWords(action) {
     return "囲んだエッジの横の色をセンターに合わせます。破線の場所からコーナーを上げ、2つを組にします。";
   }
   switch (action?.rule) {
-    case "lift": return "ひし形の場所には、まだ白がありません。囲んだ白を、黄色センターのとなりに移します。";
-    case "lift-with-space": return "上の段を回して、ひし形の場所にある白をよけます。それから囲んだ白を入れます。";
-    case "raise-from-bottom": return "下の段にある、囲んだ白いエッジを、ひし形のある中段へ出します。";
-    case "lower-flipped-top": return "白が横を向いています。囲んだエッジを、ひし形のある中段へ出します。";
-    case "match-and-drop": return "囲んだ白いエッジの横の色にセンターを合わせます。面を半回転させて、ひし形の場所へ下ろします。";
+    case "lift": return "囲んだ白を、赤い印の場所へ移します。黄色センターのとなりに、白が1つ増えます。";
+    case "lift-with-space": return "上の段を回して、赤い印の場所にある白をよけます。それから囲んだ白を入れます。";
+    case "raise-from-bottom": return "下の段にある、囲んだ白いエッジを、赤い印がある中段へ出します。";
+    case "lower-flipped-top": return "白が横を向いています。囲んだエッジを、赤い印がある中段へ出します。";
+    case "match-and-drop": return "囲んだ白いエッジの横の色にセンターを合わせます。面を半回転させて、赤い印の場所へ下ろします。";
     case "extract-corner":
     case "extract-edge": return "囲んだピースを、上の段に取り出します。";
     default: return (action?.reason ?? "全面完成")

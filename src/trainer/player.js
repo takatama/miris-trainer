@@ -171,8 +171,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
     const drawView = example.movie ? watchCamera(camera) : camera;
     const showCue = example.movie ? playing && timing().cue > 0 : !playing || timing().cue > 0;
+    const destination = !playing && !elapsed && !orbitFrame ? scene?.destination : undefined;
     const options = { focus: positions, dim, work, focusStickers: annotations?.focusStickers,
-      destination: !playing && !elapsed ? scene?.destination : undefined, shadow: !example.movie };
+      destination, previewDestination: Boolean(destination), shadow: !example.movie };
     diagram.innerHTML = cubeSvg(cube, { ...options, view: drawView, token: example.moves[index], fraction, showCue });
     diagram.dataset.state = cube.key;
     diagram.dataset.index = index;
