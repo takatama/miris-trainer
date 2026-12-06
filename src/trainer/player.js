@@ -1,5 +1,5 @@
 import { IS, MIRIS, operation } from "../engine/cube.js";
-import { cubeSvg, handTeachingView, orbitView, slotView, teachingViews } from "./diagram.js";
+import { cubeSvg, orbitView, slotView, teachingViews } from "./diagram.js";
 import { focusedPositions, observationScene, observationWords, slotCaption, workPositions } from "./fixtures.js";
 import { icon } from "./ui.js";
 import { ruby } from "./reading.js";
@@ -30,8 +30,8 @@ export function moveWords(token) {
 }
 
 const handDetails = {
-  "右の4手": { short: "IS", face: "右面", view: "rightHand" },
-  "左の4手": { short: "MirIS", face: "左面", view: "leftHand" },
+  "右の4手": { short: "IS", face: "右面", view: "FR" },
+  "左の4手": { short: "MirIS", face: "左面", view: "FL" },
 };
 
 export function repetitionFrames({ moves, frames }) {
@@ -108,11 +108,13 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
         teachingViews([["U"], ...focusFaces(observationScene(states[shot.lookFrom], shot, false))]);
       const hand = shot.step === "three-slots" &&
         repetitions.slice(start, start + shot.operations.length).find(Boolean);
-      const fixedView = hand ? handTeachingView(handDetails[hand.name].view, targets) : undefined;
+      const fixedView = hand ? handDetails[hand.name].view : undefined;
       const views = teachingViews(targets, scene.destination ? [] : scene.work, fixedView);
       const destinationView = scene.destination ? views[1] : undefined;
       const startingInset = fixedView && views.length > 1 ? {
-        cube: states[start], focus: scene.positions, focusStickers: scene.focusStickers, work: scene.work,
+        cube: states[start], focus: scene.positions, work: scene.work,
+        focusStickers: shot.rule.startsWith("pair-") ?
+          scene.focusStickers.filter(([position]) => position === scene.positions[0]) : scene.focusStickers,
         side: hand.name === "右の4手" ? "right" : "left",
       } : null;
       scenes.set(start, { ...scene, views, finalViews, destinationView, startingInset });
@@ -229,8 +231,17 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     }
     const destination = previewing && !waitingForDestination ? scene?.destination : undefined;
     const previewDestination = waitingForDestination ? "source" : destination && (destinationView ? "destination" : "together");
-    const options = { focus: positions, dim, work, focusStickers: annotations?.focusStickers,
-      destination, previewDestination, shadow: !example.movie };
+    const slotLesson = shot?.step === "three-slots";
+    const hands = repetitions[index];
+    const inHands = slotLesson && hands && (playing || index > start);
+    const slotPreview = slotLesson && !elapsed && !fraction && !orbitFrame ?
+      (inHands && index === hands.start ? "ready" : index === start ? "begin" : undefined) : undefined;
+    const attention = slotLesson && shot.rule.startsWith("pair-") ?
+      positions.slice(inHands ? 1 : 0, inHands ? 2 : 1) : positions;
+    const focusStickers = slotLesson ? attention.flatMap(position => [...position].map(face => [position, face])) :
+      annotations?.focusStickers;
+    const options = { focus: positions, dim, work, focusStickers,
+      destination, previewDestination, slotPreview, shadow: !example.movie };
     diagram.innerHTML = cubeSvg(cube, { ...options, view: drawView, token: example.moves[index], fraction, showCue });
     diagram.dataset.state = cube.key;
     diagram.dataset.index = index;
@@ -239,14 +250,15 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       const auxiliary = container.querySelector("[data-watch-aux]");
       const extra = scene?.destination ? [] : angles?.slice(1) ?? [];
       const { cube: insetCube, side: insetSide, ...inset } = scene?.startingInset ?? {};
-      const insetKey = insetCube ? `${start}:${dim}` : "";
+      const insetPreview = insetCube && slotPreview === "begin" ? "begin" : undefined;
+      const insetKey = insetCube ? `${start}:${dim}:${insetPreview ?? ""}` : "";
       auxiliary.hidden = !extra.length;
       if (insetKey && insetKey === auxiliary.dataset.inset) return;
       auxiliary.dataset.inset = insetKey;
       auxiliary.dataset.insetSide = insetSide ?? "";
       auxiliary.innerHTML = extra.map(view => {
         const label = insetCube ? "操作前の位置" : view.startsWith("bottom") ? "下から見た図" : "別の角度";
-        return `<figure>${cubeSvg(insetCube ?? cube, { ...options, ...inset, view, label })}
+        return `<figure>${cubeSvg(insetCube ?? cube, { ...options, ...inset, slotPreview: insetCube ? insetPreview : slotPreview, view, label })}
           <figcaption>${ruby(label)}</figcaption></figure>`;
       }).join("");
     }
@@ -282,7 +294,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       const note = shot?.step === "three-slots" && start === example.stages[2].start && planned ? "<span>" +
         ruby("右の4手と左の4手は鏡うつし。4手で1回です。") + "</span>" : "";
       const motion = shot?.step === "three-slots" && selections.length ?
-        `<span>${ruby(`上段と${handDetails[selections[0].name].face}を交互に回します。`)}</span>` : "";
+        `<span>${ruby(`破線のスロットを手前にして、上段と${handDetails[selections[0].name].face}を交互に回します。`)}</span>` : "";
       const yellowDestination = shot?.step === "yellow-cross" && scenes.get(start)?.destination ?
         `<span>${ruby("黄色いエッジは上段の赤い印へ移ります。")}</span>` : "";
       instruction = planned + ruby(observationWords(shot)) + yellowDestination + motion + note;

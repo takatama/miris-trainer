@@ -4,8 +4,6 @@ const palette = { W: "#fff9e9", Y: "#f8cf46", G: "#3d9d69", B: "#5786c9", R: "#e
 const shades = { U: 1.05, D: .96, F: 1, B: .95, R: .91, L: .97 };
 const cameras = { front: [1.55, 1.45, 2.55], left: [-1.55, 1.45, 2.55],
   back: [-1.55, 1.45, -2.55], backRight: [1.55, 1.45, -2.55], bottom: [2.1, -2.1, 2.1], top: [0, 2.7, .001],
-  rightHand: [3.2, 1.25, 1.05], leftHand: [-3.2, 1.25, 1.05],
-  rightHandBack: [3.2, 1.25, -1.05], leftHandBack: [-3.2, 1.25, -1.05],
   goalBottom: [1.4, -2.35, 1.4],
   bottomLeft: [-2.1, -2.1, 2.1], bottomBack: [-2.1, -2.1, -2.1], bottomRight: [2.1, -2.1, -2.1],
   FR: [2.1, 1.45, 2.1], FL: [-2.1, 1.45, 2.1], BL: [-2.1, 1.45, -2.1], BR: [2.1, 1.45, -2.1] };
@@ -124,12 +122,6 @@ export function slotView(positions, fallback = "front") {
 
 const visible = (view, faces) => faces.some(face => dot(unit(cameras[view]), faceNormals[face]) >= .28);
 
-export function handTeachingView(preferred, items) {
-  const back = `${preferred}Back`;
-  const score = view => items.filter(faces => visible(view, faces)).length;
-  return score(back) > score(preferred) ? back : preferred;
-}
-
 // Each item is a set of faces on which an annotation can be read.
 export function teachingViews(items, work = [], fixedView) {
   const candidates = ["front", "left", "back", "backRight", "bottom", "bottomLeft", "bottomBack", "bottomRight", "top"];
@@ -149,11 +141,7 @@ export function teachingViews(items, work = [], fixedView) {
   return views;
 }
 
-const cameraVector = view => view?.direction ?? cameras[view] ?? cameras.front;
-const cameraFocus = view => view?.focus ?? {
-  rightHand: [1.49, 0, 0], leftHand: [-1.49, 0, 0],
-  rightHandBack: [1.49, 0, 0], leftHandBack: [-1.49, 0, 0],
-}[view] ?? [0, 0, 0];
+const cameraVector = view => Array.isArray(view) ? view : cameras[view] ?? cameras.front;
 
 export function orbitView(from, to, fraction) {
   const angles = view => {
@@ -165,10 +153,7 @@ export function orbitView(from, to, fraction) {
   const offset = endAzimuth - azimuth;
   const around = azimuth + Math.atan2(Math.sin(offset), Math.cos(offset)) * fraction;
   const tilt = elevation + (endElevation - elevation) * fraction;
-  return {
-    direction: [Math.cos(tilt) * Math.sin(around), Math.sin(tilt), Math.cos(tilt) * Math.cos(around)],
-    focus: add(scale(cameraFocus(from), 1 - fraction), scale(cameraFocus(to), fraction)),
-  };
+  return [Math.cos(tilt) * Math.sin(around), Math.sin(tilt), Math.cos(tilt) * Math.cos(around)];
 }
 
 function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
@@ -202,15 +187,14 @@ function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
 
 export function cubeSvg(cube, {
   view, focus = [], work = [], focusStickers = [], destination, token, fraction = 0, dim = false, shadow = true,
-  label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false,
+  label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false, slotPreview,
 } = {}) {
   view = view ?? slotView(work);
   const camera = unit(cameraVector(view));
   const screenRight = unit(cross([0, 1, 0], camera));
   const screenUp = cross(camera, screenRight);
   const factor = compact ? 63 : 57;
-  const centerX = 180 - factor * dot(cameraFocus(view), screenRight);
-  const project = point => `${number(centerX + factor * dot(point, screenRight))},${number(149 - factor * dot(point, screenUp))}`;
+  const project = point => `${number(180 + factor * dot(point, screenRight))},${number(149 - factor * dot(point, screenUp))}`;
   const screenPoint = point => project(point).split(",").map(Number);
   const chosen = new Set(focus.map(pieceKey));
   const working = new Set(work.map(pieceKey));
@@ -245,6 +229,9 @@ export function cubeSvg(cube, {
         const style = reserved ? ' stroke-width="2.5" stroke-dasharray="5 3" data-work-slot="true"' :
           focused ? ' stroke-width="2.5" data-watch-focus-ring' : ' stroke-width="1.4"';
         surface += `<path d="${inner}" fill="none" stroke="#173d33"${style}/>`;
+        if (focused && reserved) {
+          surface += `<path d="${path}" fill="none" stroke="#fffdf4" stroke-width="2.5" data-watch-focus-ring/>`;
+        }
       }
       if (destination && pieceKey(pos) === pieceKey(destination[0]) && face === destination[1]) {
         const tip = rotate(stickerCenter);
@@ -259,5 +246,5 @@ export function cubeSvg(cube, {
   const cue = !showCue || !move || fraction ? "" : /^[xyz]/.test(token) ?
     regripArrow(project, camera, move, token) : layerCue(cube, project, camera, move, token);
   const marker = landing ? destinationCue(...landing, focusCenters) : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? ` data-watch-preview="${previewDestination}"` : ""}${landing ? ` data-watch-destination-face="${destination[1]}"` : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}${marker}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? ` data-watch-preview="${previewDestination}"` : ""}${slotPreview ? ` data-watch-slot-preview="${slotPreview}"` : ""}${landing ? ` data-watch-destination-face="${destination[1]}"` : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}${marker}</svg>`;
 }

@@ -177,20 +177,31 @@ try {
       const hand = repetitionFrames(movie).slice(start, start + shot.operations.length).find(Boolean);
       const centerSticker = `[data-diagram] [data-sticker="${movedFace}:${movedFace}"]`;
       const pathBefore = await evalPage(`${locator(centerSticker)}.getAttribute("d")`);
-      const insetBefore = await read("[data-watch-aux]", "innerHTML");
+      const insetBefore = await evalPage('document.querySelector("[data-watch-aux]").getBoundingClientRect().height');
       await evalPage(`{
         const forward = ${locator(moves.forward)};
         for (let j = ${start}; j < ${hand.start}; j++) forward.click();
       }`);
-      assert.equal(await read("[data-slot-legend]"), movedFace === "R" ? "取り出すスロット" : "対象スロット");
-      assert.ok(await evalPage(`{
-        const svg = document.querySelector("[data-diagram] svg");
-        const face = svg.querySelector('[data-sticker="${movedFace}:${movedFace}"]')?.getBBox();
-        face && Math.abs(face.x + face.width / 2 - svg.viewBox.baseVal.width / 2) < 0.5;
-      }`), `${movedFace}面を中央に表示`);
+      await checkWorkSlot(movedFace === "R" ? "取り出すスロット" : "対象スロット");
+      assert.ok(await read('[data-diagram] [data-watch-slot-preview="ready"]', "outerHTML"));
       assert.equal(await evalPage(`${locator(centerSticker)}.getAttribute("d")`), pathBefore, "準備の前から同じ視点");
-      assert.equal(await read("[data-watch-aux]", "innerHTML"), insetBefore, "補助図が途中で変わらない");
+      assert.equal(await evalPage('document.querySelector("[data-watch-aux]").getBoundingClientRect().height'),
+        insetBefore, "補助図の位置が途中で変わらない");
       await capture(`mobile-watch-four-turns-${movedFace}`);
+    }
+    if (shot.rule === "pair-left") {
+      const hand = repetitionFrames(movie).slice(start, start + shot.operations.length).find(Boolean);
+      assert.ok(await evalPage(`[...document.querySelectorAll("[data-watch-focus]")].every(
+        sticker => sticker.dataset.sticker.split(":")[0].length === 2)`), "ペアを作る前はエッジに注目");
+      await evalPage(`{
+        const forward = ${locator(moves.forward)};
+        for (let j = ${start}; j < ${hand.start}; j++) forward.click();
+      }`);
+      if (hand.start !== start) {
+        const marked = await evalPage(`[...document.querySelectorAll("[data-diagram] [data-watch-focus]")].map(
+          sticker => sticker.dataset.sticker.split(":")[0])`);
+        assert.ok(marked.length && marked.every(piece => piece.length === 3), "4手を回すときはコーナーに注目");
+      }
     }
     await checkWidth();
   }
@@ -310,6 +321,16 @@ try {
   await until(async () => await index() === rightStart && await read("[data-diagram] [data-cue]", "dataset.direction") === "U",
     "持ち替えを終えると同じ角度で右の4手を予告");
   assert.equal(await evalPage(`${locator(rightSticker)}.getAttribute("d")`), rightPath, "再生中も右面の位置を保つ");
+  await checkWorkSlot("取り出すスロット");
+  const slotTiming = await evalPage(`{
+    const diagram = document.querySelector("[data-diagram]");
+    const pulse = selector => diagram.querySelector(selector)?.getAnimations()[0]?.effect.getTiming();
+    const source = pulse("[data-watch-focus-ring]");
+    const work = pulse("[data-work-slot]");
+    [source?.duration, source?.iterations, work?.delay];
+  }`);
+  const [pulseDuration, pulseCount, slotDelay] = slotTiming;
+  assert.ok(pulseCount === 2 && pulseDuration * pulseCount <= slotDelay, "注目ピースのあとでスロットを光らせる");
   await until(async () => await index() === chapterActionEnd, "説明に対応する操作を一度に再生", 160);
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, chapterActionEnd)).key);

@@ -334,6 +334,13 @@ main:focus { outline: 0; }
 [data-watch-preview]:not([data-watch-preview="destination"]) [data-watch-focus-ring] { animation: watch-source-pulse var(--watch-flash-time) ease-in-out 2; }
 [data-watch-preview] [data-watch-destination] { animation: watch-destination-in var(--watch-reveal-time) ease-out var(--watch-destination-delay) both; }
 [data-watch-preview] [data-watch-cone] { animation: watch-cone-float 540ms ease-in-out calc(var(--watch-destination-delay) + var(--watch-reveal-time)) 2; }
+[data-watch-slot-preview] [data-watch-focus-ring] { animation: watch-source-pulse 280ms ease-in-out 2; }
+[data-watch-slot-preview] [data-work-slot] { animation: watch-slot-pulse 350ms ease-in-out 560ms; }
+[data-watch-slot-preview="ready"] [data-cue="face"] { animation: watch-destination-in 120ms ease-out 780ms both; }
+@keyframes watch-slot-pulse {
+  0%, 100% { stroke: #173d33; stroke-width: 2.5; }
+  50% { stroke: #225fa6; stroke-width: 6; }
+}
 @keyframes watch-source-pulse {
   0%, 100% { stroke: #173d33; stroke-width: 2.5; }
   45% { stroke: #a64a09; stroke-width: 6; }
@@ -343,7 +350,8 @@ main:focus { outline: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   [data-watch-preview]:not([data-watch-preview="destination"]) [data-watch-focus-ring],
-  [data-watch-preview] :is([data-watch-destination], [data-watch-cone]) { animation: none; }
+  [data-watch-preview] :is([data-watch-destination], [data-watch-cone]),
+  [data-watch-slot-preview] :is([data-watch-focus-ring], [data-work-slot], [data-cue]) { animation: none; }
 }
 
 .watch-angle { position: absolute; top: 13px; left: 12px; color: var(--muted); font-size: 11px; }
