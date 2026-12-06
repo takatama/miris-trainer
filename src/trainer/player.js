@@ -1,5 +1,5 @@
 import { IS, MIRIS, operation } from "../engine/cube.js";
-import { cubeSvg, slotView, teachingViews } from "./diagram.js";
+import { cubeSvg, orbitView, slotView, teachingViews } from "./diagram.js";
 import { focusedPositions, observationScene, observationWords, slotCaption, workPositions } from "./fixtures.js";
 import { icon } from "./ui.js";
 import { ruby } from "./reading.js";
@@ -108,6 +108,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   let loop = !example.movie && Boolean(saved?.loop);
   let playing = false;
   let frame = 0;
+  let orbitFrame = 0;
+  let cameraTarget;
+  let displayedCamera;
   let elapsed = 0;
   let lastTime = 0;
   let resumeUntil = 0;
@@ -119,14 +122,43 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     }
     return { cue: 850, motion: example.movie ? 650 : 750 };
   }
+  const ease = t => t * t * (3 - 2 * t);
   const currentFraction = () => {
     if (reduced.matches) return 0;
     const { cue, motion } = timing();
     const t = Math.max(0, Math.min(1, (elapsed - cue) / motion));
-    return t * t * (3 - 2 * t);
+    return ease(t);
   };
   const action = name => container.querySelector(`[data-action="${name}"]`);
   const save = () => persist({ index, cameraOverride, dim, loop });
+  function watchCamera(target) {
+    if (target === cameraTarget) return displayedCamera;
+    cancelAnimationFrame(orbitFrame);
+    orbitFrame = 0;
+    cameraTarget = target;
+    if (!displayedCamera || reduced.matches) {
+      displayedCamera = target;
+      return target;
+    }
+    const from = displayedCamera;
+    let started;
+    function animate(now) {
+      started ??= now;
+      const progress = Math.min(1, (now - started) / 650);
+      if (progress === 1 || reduced.matches) {
+        displayedCamera = target;
+        orbitFrame = 0;
+        render();
+      } else {
+        displayedCamera = orbitView(from, target, ease(progress));
+        draw(0);
+        orbitFrame = requestAnimationFrame(animate);
+      }
+    }
+    orbitFrame = requestAnimationFrame(animate);
+    return displayedCamera;
+  }
+
   function draw(fraction, full = false) {
     const cube = states[index];
     const shot = example.frames?.[index];
@@ -135,15 +167,17 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const positions = annotations?.positions ?? example.positions ?? focusedPositions(cube, example.focus ?? []);
     const work = annotations?.work ?? workPositions(cube, example.workSlot);
     const anchor = playing || elapsed ? states[viewAtStart] : cube;
-    const camera = scene?.views[0] ?? (view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view);
+    const camera = example.movie ? scene?.views[0] ?? "front" :
+      view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
+    const drawView = example.movie ? watchCamera(camera) : camera;
     const showCue = example.movie ? playing && timing().cue > 0 : !playing || timing().cue > 0;
     const options = { focus: positions, dim, work, focusStickers: annotations?.focusStickers,
       destination: !playing && !elapsed ? scene?.destination : undefined, shadow: !example.movie };
-    diagram.innerHTML = cubeSvg(cube, { ...options, view: camera, token: example.moves[index], fraction, showCue });
+    diagram.innerHTML = cubeSvg(cube, { ...options, view: drawView, token: example.moves[index], fraction, showCue });
     diagram.dataset.state = cube.key;
     diagram.dataset.index = index;
     if (full && example.movie) {
-      container.querySelector("[data-watch-angle]").hidden = !camera?.startsWith("bottom");
+      container.querySelector("[data-watch-angle]").hidden = Boolean(orbitFrame) || !camera?.startsWith("bottom");
       const auxiliary = container.querySelector("[data-watch-aux]");
       const angles = scene?.views.slice(1) ?? [];
       auxiliary.hidden = !angles.length;
@@ -201,6 +235,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     if (example.movie) playLabel = index === length ? "最初に戻る" : elapsed ? "続きを見る" : "この動きを見る";
     if (playing) playLabel = "一時停止";
     const playIcon = playing ? "pause" : example.movie && index === length ? "reset" : "play";
+    action("play").setAttribute("aria-disabled", String(Boolean(orbitFrame)));
     action("play").innerHTML = `${icon(playIcon)}<span>${example.movie ? ruby(playLabel) : playLabel}</span>`;
     action("loop")?.setAttribute("aria-pressed", String(loop));
     container.querySelector("[data-dim]").setAttribute("aria-pressed", String(dim));
@@ -260,6 +295,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   }
 
   function toggle() {
+    if (orbitFrame) return;
     if (playing) {
       stop();
       render();
@@ -301,5 +337,12 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     render();
   });
   render();
-  return { stop, pause: () => { if (playing) toggle(); }, seek: jump };
+  return {
+    stop: () => {
+      stop();
+      cancelAnimationFrame(orbitFrame);
+    },
+    pause: () => { if (playing) toggle(); },
+    seek: jump,
+  };
 }

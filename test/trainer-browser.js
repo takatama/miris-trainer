@@ -165,6 +165,27 @@ try {
     await checkWidth();
   }
   await click(moves.reset);
+  await click(moves.forward);
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await tap(moves.play);
+  const lowerEdge = firstActions[1];
+  const cameraBusy = () => evalPage(`${locator(moves.play)}.getAttribute("aria-disabled") === "true"`);
+  await until(async () => await index() === lowerEdge && await cameraBusy(), "下段の白エッジへ視点を動かす");
+  const orbitStart = await read(playerDiagram, "innerHTML");
+  await until(async () => await cameraBusy() && await read(playerDiagram, "innerHTML") !== orbitStart,
+    "視点が回り込む途中の描画");
+  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, lowerEdge)).key);
+  assert.equal(await read("[data-diagram] [data-cue]", "outerHTML"), undefined);
+  await click(moves.play);
+  await until(async () => !await cameraBusy(), "視点移動が終わる");
+  assert.equal(await index(), lowerEdge, "次の手順の再生を始めない");
+  assert.ok(await read("[data-diagram] [data-watch-focus]", "outerHTML"));
+  assert.equal(await read("[data-watch-angle]", "hidden"), false);
+  await capture("mobile-watch-after-camera-orbit");
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await click(moves.back);
+  assert.equal(await cameraBusy(), false, "視覚効果を減らす設定では視点をすぐ表示");
+  await click(moves.reset);
   await size(1440, 1000, false);
   await capture("desktop-observation");
   const thirdStage = movie.stages[2];

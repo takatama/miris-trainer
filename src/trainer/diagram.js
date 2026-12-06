@@ -137,12 +137,27 @@ export function teachingViews(items, work = []) {
   return views;
 }
 
+const cameraVector = view => Array.isArray(view) ? view : cameras[view] ?? cameras.front;
+
+export function orbitView(from, to, fraction) {
+  const angles = view => {
+    const [x, y, z] = cameraVector(view);
+    return [Math.atan2(x, z), Math.atan2(y, Math.hypot(x, z))];
+  };
+  const [azimuth, elevation] = angles(from);
+  const [endAzimuth, endElevation] = angles(to);
+  const offset = endAzimuth - azimuth;
+  const around = azimuth + Math.atan2(Math.sin(offset), Math.cos(offset)) * fraction;
+  const tilt = elevation + (endElevation - elevation) * fraction;
+  return [Math.cos(tilt) * Math.sin(around), Math.sin(tilt), Math.cos(tilt) * Math.cos(around)];
+}
+
 export function cubeSvg(cube, {
   view, focus = [], work = [], focusStickers = [], destination, token, fraction = 0, dim = false, shadow = true,
   label = "キューブの立体図", compact = false, showCue = true, tight = false,
 } = {}) {
   view = view ?? slotView(work);
-  const camera = unit(cameras[view] ?? cameras.front);
+  const camera = unit(cameraVector(view));
   const screenRight = unit(cross([0, 1, 0], camera));
   const screenUp = cross(camera, screenRight);
   const factor = compact ? 63 : 57;
