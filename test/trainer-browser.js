@@ -290,6 +290,8 @@ try {
   await advanceTo(yellowMove);
   const blockedMark = "[data-diagram] [data-watch-blocked]";
   await until(async () => !!await read(blockedMark, "outerHTML"), "黄色の先客を×で示す");
+  assert.equal(await evalPage(`getComputedStyle(document.querySelector(${JSON.stringify(blockedMark)})).animationName`),
+    "none", "視覚効果を減らす設定では×をすぐに表示する");
   assert.equal(await read(marker, "outerHTML"), undefined);
   assert.equal(await read("[data-watch-aux]", "hidden"), true);
   assert.ok((await read("[data-instruction]")).includes("×の場所"));

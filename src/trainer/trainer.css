@@ -350,7 +350,7 @@ main:focus { outline: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   [data-watch-preview]:not([data-watch-preview="destination"]) [data-watch-focus-ring],
-  [data-watch-preview] :is([data-watch-destination], [data-watch-cone]),
+  [data-watch-preview] :is([data-watch-destination], [data-watch-blocked], [data-watch-cone]),
   [data-watch-slot-preview] :is([data-watch-focus-ring], [data-work-slot], [data-cue]) { animation: none; }
 }
 
