@@ -56,7 +56,7 @@ function ensureExample(chapter, definition) {
   const found = chooseExample(chapter, definition);
   if (!found) throw new Error(`教材例が見つかりません: ${chapter.id}/${definition.id}`);
   const { run, index, cube, action } = found;
-  const workSlot = chapter.number >= 3 && chapter.number <= 5 ? action.workSlot : null;
+  const workSlot = displayedSlot(action);
   const first = tokens(action)[0];
   const face = first && operation(first).kind === "faceTurn" ? first[0] : "U";
   const focus = action.focus.length ? action.focus : [{ position: face, piece: cube.piece(face) }];
@@ -100,7 +100,16 @@ export const practice = algorithms.map((topic, i) => {
   return { ...topic, cube, moves: i === 0 ? IS : MIRIS, focus: [] };
 });
 
+function displayedSlot(action) {
+  if (action?.step === "three-slots" && action.rule.startsWith("extract-")) {
+    return [...action.focus[0].position].filter(face => !/[UD]/.test(face))
+      .map(face => action.before[face][face]).join("");
+  }
+  return ["three-slots", "yellow-cross", "yellow-alignment"].includes(action?.step) ? action.workSlot : null;
+}
+
 export function slotCaption(step, rule) {
+  if (step === "three-slots" && rule?.startsWith("extract-")) return "取り出すスロット";
   return step === "three-slots" && !rule?.startsWith("reserve") ? "対象スロット" : "作業用スロット";
 }
 
@@ -113,13 +122,12 @@ export function observationScene(cube, action, includeDestination = true) {
     const face = color && [...position].find(face => cube.sticker(position, face) === color);
     return (face ? [face] : [...position]).map(face => [position, face]);
   });
-  const work = ["three-slots", "yellow-cross", "yellow-alignment"].includes(action?.step) ?
-    workPositions(cube, action.workSlot) : [];
+  const work = workPositions(cube, displayedSlot(action));
   let destination;
   if (includeDestination && whiteEdge && moving.length) {
     const target = cube.apply(tokens(action)).locate(moving[0].piece);
     if (target && target !== positions[0]) {
-      const face = ["lift", "lift-with-space"].includes(action.rule) ? "U" : [...target].find(face => !/[UD]/.test(face));
+      const face = target.match(/[UD]/)?.[0] ?? [...target].find(face => !/[UD]/.test(face));
       destination = [target, face];
     }
   }
@@ -127,6 +135,9 @@ export function observationScene(cube, action, includeDestination = true) {
 }
 
 export function observationWords(action) {
+  if (action?.rule === "insert-corner-up") {
+    return "白が上を向いたコーナーを、破線のスロットの真上に合わせます。白を上にしたまま、右の4手で入れます。";
+  }
   if (action?.rule.startsWith("insert-")) {
     const moving = action.rule.startsWith("insert-pair") ? "囲んだ2つのピース" : "囲んだコーナー";
     return `${moving}を、破線で囲んだスロットの上へ。白を手前に向け、表示された4手で入れます。`;
@@ -139,9 +150,9 @@ export function observationWords(action) {
     case "lift-with-space": return "上の段を回して、赤い印の場所にある白をよけます。それから囲んだ白を入れます。";
     case "raise-from-bottom": return "下の段にある、囲んだ白いエッジを、赤い印がある中段へ出します。";
     case "lower-flipped-top": return "白が横を向いています。囲んだエッジを、赤い印がある中段へ出します。";
-    case "match-and-drop": return "囲んだ白いエッジの横の色にセンターを合わせます。面を半回転させて、赤い印の場所へ下ろします。";
+    case "match-and-drop": return "囲んだ白いエッジの横の色にセンターを合わせます。面を半回転させて、下面の赤い印へ下ろします。";
     case "extract-corner":
-    case "extract-edge": return "囲んだピースを、上の段に取り出します。";
+    case "extract-edge": return "破線のスロットにあるピースを、上の段に取り出します。";
     default: return (action?.reason ?? "全面完成")
       .replaceAll("右手の手順", "右の4手").replaceAll("左手の手順", "左の4手");
   }

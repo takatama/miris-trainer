@@ -105,8 +105,8 @@ async function size(width, height, mobile) {
 async function checkWidth() {
   assert.ok(await evalPage("document.documentElement.scrollWidth <= innerWidth"), "横スクロール");
 }
-async function checkWorkSlot() {
-  assert.equal(await read("[data-slot-legend]"), "対象スロット");
+async function checkWorkSlot(label = "対象スロット") {
+  assert.equal(await read("[data-slot-legend]"), label);
   assert.equal(await read("[data-slot-legend]", "hidden"), false);
   assert.ok(await evalPage(`{
     const svg = document.querySelector("[data-diagram] svg");
@@ -156,11 +156,27 @@ try {
     assert.equal(await read("[data-watch-goal]", "dataset.step"), shot.step);
     assert.ok(await evalPage('!!document.querySelector("[data-diagram] [data-watch-focus], [data-watch-aux] [data-watch-focus]")'), shot.rule);
     if (i < 11) assert.ok(await evalPage('!!document.querySelector("[data-watch-destination]")'), shot.rule);
+    if (shot.step === "white-cross") {
+      assert.ok(await read('[data-watch-aux] [data-watch-destination-face="D"]', "outerHTML"));
+      assert.equal(await read("[data-diagram] [data-watch-destination]", "outerHTML"), undefined);
+    }
     if (i === 0 || i === 1 || i === 7 || i === 11 || i === 12) await capture(`mobile-watch-action-${i + 1}`);
     if (i === 11) {
-      await checkWorkSlot();
+      await checkWorkSlot("取り出すスロット");
       assert.equal(await read("[data-repetition]"), "× 1回");
       assert.ok((await read("[data-instruction]")).includes("IS"), "準備の回転の前から手順名を見せる");
+    }
+    if (i === 11 || i === 12) {
+      const movedFace = i === 11 ? "R" : "L";
+      const hand = repetitionFrames(movie).slice(start, start + shot.operations.length).find(Boolean);
+      await evalPage(`{
+        const forward = ${locator(moves.forward)};
+        for (let j = ${start}; j < ${hand.start}; j++) forward.click();
+      }`);
+      await checkWorkSlot(i === 11 ? "取り出すスロット" : "対象スロット");
+      assert.ok(await read(`[data-diagram] [data-sticker="${movedFace}:${movedFace}"]`, "outerHTML"));
+      assert.ok(await read('[data-diagram] [data-sticker="F:F"]', "outerHTML"));
+      await capture(`mobile-watch-four-turns-${movedFace}`);
     }
     await checkWidth();
   }
@@ -224,19 +240,27 @@ try {
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, thirdStage.start)).key);
   assert.equal(await evalPage('Number(document.querySelector(".watch-rail [aria-current=step]").dataset.seek)'), thirdStage.start);
   assert.equal(await read("[data-watch-source]", "href"), "https://cube.rider.biz/#thCE");
-  await checkWorkSlot();
+  await checkWorkSlot("取り出すスロット");
   const chapterActionEnd = thirdStage.start + movie.frames[thirdStage.start].operations.length;
   const beforeAction = await read("[data-instruction]");
   assert.ok(beforeAction);
   assert.equal(await read(moves.play), "この動きを見る");
   assert.equal(await read(moves.loop), undefined);
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await click(moves.play);
   await pause(260);
   assert.equal(await read("[data-instruction]"), beforeAction, "再生を押しても操作の説明を保つ");
   await click(moves.play);
   assert.equal(await read(moves.play), "続きを見る");
   await click(moves.play);
+  const rightStart = repetitionFrames(movie).find(group => group?.start > thirdStage.start).start;
+  await until(async () => await index() === rightStart && !await read("[data-diagram] [data-cue]", "outerHTML"),
+    "持ち替えを終えてから右の4手の視点へ移る", 160);
+  await until(async () => await index() === rightStart && await read("[data-diagram] [data-cue]", "dataset.direction") === "U",
+    "視点が止まってから右の4手を予告して再生");
+  assert.ok(await read('[data-diagram] [data-sticker="R:R"]', "outerHTML"));
   await until(async () => await index() === chapterActionEnd, "説明に対応する操作を一度に再生", 160);
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, chapterActionEnd)).key);
   assert.equal(await read(moves.play), "この動きを見る");
   const nextInstruction = await read("[data-instruction]");

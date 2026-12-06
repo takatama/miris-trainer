@@ -29,6 +29,11 @@ export function moveWords(token) {
   };
 }
 
+const handDetails = {
+  "右の4手": { short: "IS", face: "右面", view: "FR" },
+  "左の4手": { short: "MirIS", face: "左面", view: "FL" },
+};
+
 export function repetitionFrames({ moves, frames }) {
   const repetitions = new Array(moves.length);
   const algorithms = [{ name: "右の4手", moves: IS }, { name: "左の4手", moves: MIRIS }];
@@ -167,10 +172,12 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const positions = annotations?.positions ?? example.positions ?? focusedPositions(cube, example.focus ?? []);
     const work = annotations?.work ?? workPositions(cube, example.workSlot);
     const anchor = playing || elapsed ? states[viewAtStart] : cube;
-    const camera = example.movie ? scene?.views[0] ?? "front" :
+    const hands = shot?.step === "three-slots" ? repetitions[index] : null;
+    const handView = hands && handDetails[hands.name].view;
+    const camera = example.movie ? handView ?? scene?.views[0] ?? "front" :
       view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
     const drawView = example.movie ? watchCamera(camera) : camera;
-    const showCue = example.movie ? playing && timing().cue > 0 : !playing || timing().cue > 0;
+    const showCue = example.movie ? playing && !orbitFrame && timing().cue > 0 : !playing || timing().cue > 0;
     const destination = !playing && !elapsed && !orbitFrame ? scene?.destination : undefined;
     const options = { focus: positions, dim, work, focusStickers: annotations?.focusStickers,
       destination, previewDestination: Boolean(destination), shadow: !example.movie };
@@ -180,10 +187,10 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     if (full && example.movie) {
       container.querySelector("[data-watch-angle]").hidden = Boolean(orbitFrame) || !camera?.startsWith("bottom");
       const auxiliary = container.querySelector("[data-watch-aux]");
-      const angles = scene?.views.slice(1) ?? [];
+      const angles = handView ? [] : scene?.views.slice(1) ?? [];
       auxiliary.hidden = !angles.length;
       auxiliary.innerHTML = angles.map(view => `<figure>${cubeSvg(cube, { ...options, view, label: "別の角度から見た図" })}
-        <figcaption>${ruby(view.startsWith("bottom") ? "下から見た図" : "別の角度")}</figcaption></figure>`).join("");
+        <figcaption>${ruby(shot?.step === "white-cross" ? "行き先を下から見る" : view.startsWith("bottom") ? "下から見た図" : "別の角度")}</figcaption></figure>`).join("");
     }
   }
 
@@ -210,13 +217,14 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       const selections = shot ? repetitions.slice(start, start + shot.operations.length)
         .filter((item, offset) => item?.start === start + offset) : [];
       const planned = selections.map(item => {
-        const short = item.name.startsWith("右") ? "IS" : "MirIS";
+        const { short } = handDetails[item.name];
         return `<strong>${ruby(item.name)}（${short}） <span class="repeat-total" data-repetition>× ${ruby(`${item.count}回`)}</span>${group === item && item.count > 1 ?
           `<small data-repetition-progress>${ruby(`${rep}回目`)}</small>` : ""}</strong>`;
       }).join("");
       const note = shot?.step === "three-slots" && start === example.stages[2].start && planned ? "<span>" +
         ruby("右の4手と左の4手は鏡うつし。4手で1回です。") + "</span>" : "";
-      instruction = planned + ruby(observationWords(shot)) + note;
+      const motion = shot?.step === "three-slots" && group ? `<span>${ruby(`上段と${handDetails[group.name].face}を交互に回します。`)}</span>` : "";
+      instruction = planned + ruby(observationWords(shot)) + motion + note;
     } else if (detail) {
       instruction = heading + (group ?
         `<span>${ruby(detail.name)} · ${ruby(detail.direction)}</span><span>${ruby(detail.tip)}</span>` :
@@ -236,7 +244,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     if (example.movie) playLabel = index === length ? "最初に戻る" : elapsed ? "続きを見る" : "この動きを見る";
     if (playing) playLabel = "一時停止";
     const playIcon = playing ? "pause" : example.movie && index === length ? "reset" : "play";
-    action("play").setAttribute("aria-disabled", String(Boolean(orbitFrame)));
+    action("play").setAttribute("aria-disabled", String(Boolean(orbitFrame && !playing)));
     action("play").innerHTML = `${icon(playIcon)}<span>${example.movie ? ruby(playLabel) : playLabel}</span>`;
     action("loop")?.setAttribute("aria-pressed", String(loop));
     container.querySelector("[data-dim]").setAttribute("aria-pressed", String(dim));
@@ -259,7 +267,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
 
   function tick(now) {
     if (!playing) return;
-    if (resumeUntil > now) {
+    if (orbitFrame || resumeUntil > now) {
+      lastTime = 0;
       frame = requestAnimationFrame(tick);
       return;
     }
@@ -296,7 +305,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   }
 
   function toggle() {
-    if (orbitFrame) return;
+    if (orbitFrame && !playing) return;
     if (playing) {
       stop();
       render();

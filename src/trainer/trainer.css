@@ -349,6 +349,7 @@ main:focus { outline: 0; }
 .watch-aux[hidden] { display: none; }
 .watch-aux figure { width: min(30%, 126px); }
 .watch-aux svg { width: 100%; display: block; }
+.movie-player:has([data-watch-goal][data-step="white-cross"]) .watch-aux figure { width: min(42%, 148px); }
 .watch-grid .cube-art { width: min(100%, 420px); }
 .watch-grid .movie-player .cube-stage { padding-top: 5px; }
 .movie-player .move-detail { align-items: center; min-height: 62px; font-size: 14px; line-height: 1.6; font-weight: 670; }
@@ -374,6 +375,7 @@ main:focus { outline: 0; }
   .view-label select { min-height: 37px; }
   .watch-grid { grid-template-columns: minmax(0, 1fr); gap: 11px; }
   .watch-grid .cube-art { width: min(100%, 278px); }
+  .movie-player:has([data-watch-goal][data-step="white-cross"]) .cube-art { width: min(100%, 248px); }
   .watch-rail { padding: 0; border-left: none; }
   .watch-rail ol { margin-bottom: 8px; }
   .movie-player .move-detail { min-height: 49px; font-size: 13px; }

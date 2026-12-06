@@ -239,5 +239,5 @@ export function cubeSvg(cube, {
   const cue = !showCue || !move || fraction ? "" : /^[xyz]/.test(token) ?
     regripArrow(project, camera, move, token) : layerCue(cube, project, camera, move, token);
   const marker = landing ? destinationCue(...landing, focusCenters) : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? " data-watch-preview" : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}${marker}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? " data-watch-preview" : ""}${landing ? ` data-watch-destination-face="${destination[1]}"` : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}${marker}</svg>`;
 }

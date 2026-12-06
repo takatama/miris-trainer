@@ -139,8 +139,15 @@ test("観戦する各判断のピースと行き先が主図または補助図�
           }));
         assert.ok(marked, `${sample}/${action.rule}/${position}`);
       }
+      if (action.rule.startsWith("extract-")) {
+        assert.ok(work.some(position => [...position].sort().join("") === [...positions[0]].sort().join("")));
+      }
       cube = cube.apply(action.operations.map(move => move.token));
       if (destination) {
+        if (action.step === "white-cross") {
+          assert.equal(destination[1], "D");
+          assert.equal(cube.sticker(...destination), "W");
+        }
         assert.equal(cube.piece(destination[0]), action.focus[0].piece);
         assert.ok(images.includes("data-watch-destination"));
       }
