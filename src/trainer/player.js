@@ -101,6 +101,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     visibleCounts.push(visibleCounts.at(-1) + Number(!isFramingTurn(i)));
   }
   const repetitions = repetitionFrames(example);
+  const startsCornerSequence = index => example.movie && example.frames[index]?.step === "three-more-corners" &&
+    repetitions[index]?.start === index;
   const scenes = new Map();
   if (example.movie) {
     for (const start of new Set(example.actionStarts)) {
@@ -214,7 +216,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const annotations = scene && observationScene(cube, shot, false);
     const hands = repetitions[index];
     const cornerLesson = example.movie && shot?.step === "three-more-corners";
-    const cornerWork = cornerLesson && Boolean(hands);
+    const cornerWork = playing && startsCornerSequence(index) && elapsed < timing().cue;
     const settingCorner = scene?.cornerSetup && !hands;
     const positions = settingCorner ? [cube.locate(scene.cornerSetup.piece)] :
       annotations?.positions ?? example.positions ?? focusedPositions(cube, example.focus ?? []);
@@ -313,7 +315,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       else if (shot?.step === "yellow-cross" && scene?.destination) description = "スロットにある黄色いエッジを、上段の赤い印へ送ります。";
       else if (scene?.detour) description = "できている黄色をよけました。作業用スロットに次のエッジを受け取ります。";
       else if (shot?.rule.startsWith("place-yellow-")) description = group ?
-        "持ち方はそのまま。右の4手で、上のコーナーを破線の下の場所に入れます。" :
+        "持ち方はそのまま。右の4手で、上のコーナーを手前の下の角に入れます。" :
         "下段だけを回して、囲んだ角を赤い印に合わせます。ここが黄色いコーナーの行き先です。";
       instruction = planned + ruby(description) + motion + note;
     } else if (detail) {
@@ -398,6 +400,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     }
     const { cue, motion } = timing();
     const duration = cue + (reduced.matches && cue ? 0 : motion);
+    const previousElapsed = elapsed;
     if (lastTime) elapsed += (now - lastTime) * getSpeed();
     lastTime = now;
     if (elapsed >= duration) {
@@ -415,6 +418,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
           lastTime = 0;
         }
       }
+      render();
+    } else if (startsCornerSequence(index) && previousElapsed < cue && elapsed >= cue) {
       render();
     } else if (!reduced.matches && elapsed > cue) {
       draw(currentFraction());
