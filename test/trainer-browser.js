@@ -260,6 +260,11 @@ try {
   await until(async () => await read("[data-diagram] [data-cue]", "dataset.direction") === joined.operations[0].token,
     "同じ面を半回転1手で予告する");
   const joinedEnd = lowerEdge + joined.operations.length;
+  await until(async () => await read(playerDiagram, "dataset.phase") === "arrival", "到達した盤面で一拍止まる");
+  assert.equal(await read("[data-instruction]"), "到達");
+  assert.equal(await read(marker, "outerHTML"), undefined);
+  assert.equal(await read("[data-diagram] [data-cue]", "outerHTML"), undefined);
+  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, joinedEnd)).key);
   await until(async () => await index() === joinedEnd, "半回転1手で白エッジが上段まで届く");
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, joinedEnd)).key);
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });

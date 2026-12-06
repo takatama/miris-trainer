@@ -140,6 +140,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   let waitingForDestination = false;
   let previewTimer = 0;
   let elapsed = 0;
+  let arrivalElapsed = null;
   let lastTime = 0;
   let resumeUntil = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -203,6 +204,19 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   });
 
   function draw(fraction, full = false) {
+    if (arrivalElapsed !== null) {
+      const cube = states[index + 1];
+      const result = observationScene(cube, example.frames[index], false);
+      diagram.innerHTML = cubeSvg(cube, {
+        view: displayedCamera, focus: result.positions, focusStickers: result.focusStickers,
+        work: result.work, dim, shadow: false,
+      });
+      diagram.dataset.state = cube.key;
+      diagram.dataset.phase = "arrival";
+      container.querySelector("[data-watch-aux]").hidden = true;
+      return;
+    }
+    delete diagram.dataset.phase;
     const cube = states[index];
     const shot = example.frames?.[index];
     const start = example.actionStarts?.[index];
@@ -296,7 +310,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const heading = group ? `<strong>${ruby(group.name)} <span class="repeat-total" data-repetition>× ${ruby(`${group.count}回`)}</span>${group.count > 1 ?
       `<small data-repetition-progress>${ruby(`${rep}回目`)}</small>` : ""}</strong>` : "";
     let instruction;
-    if (example.movie) {
+    if (arrivalElapsed !== null) {
+      instruction = `<strong>${ruby("到達")}</strong>`;
+    } else if (example.movie) {
       const start = example.actionStarts[index];
       const selections = shot ? repetitions.slice(start, start + shot.operations.length)
         .filter((item, offset) => item?.start === start + offset) : [];
@@ -330,11 +346,11 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       caption.innerHTML = instruction;
     }
     if (!example.movie) container.querySelector("[data-notation]").textContent = token ?? "✓";
-    container.querySelector("[data-count]").textContent = `${visibleCounts[index]} / ${visibleCounts[length]} 手`;
+    container.querySelector("[data-count]").textContent = `${visibleCounts[index + Number(arrivalElapsed !== null)]} / ${visibleCounts[length]} 手`;
     action("back").disabled = index === 0;
     action("forward").disabled = index === length;
     let playLabel = index === length ? "もう一度再生" : "再生";
-    if (example.movie) playLabel = index === length ? "最初に戻る" : elapsed ? "続きを見る" : "この動きを見る";
+    if (example.movie) playLabel = index === length ? "最初に戻る" : elapsed || arrivalElapsed !== null ? "続きを見る" : "この動きを見る";
     if (playing) playLabel = "一時停止";
     const playIcon = playing ? "pause" : example.movie && index === length ? "reset" : "play";
     action("play").setAttribute("aria-disabled", String(Boolean(orbitFrame && !playing)));
@@ -366,6 +382,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   function jump(next) {
     stop();
     elapsed = 0;
+    arrivalElapsed = null;
     const target = Math.max(0, Math.min(length, next));
     followSlot(index, target);
     index = target;
@@ -384,6 +401,25 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     jump(cursor);
   }
 
+  function finishTurn(now) {
+    followSlot(index, index + 1);
+    index++;
+    elapsed = 0;
+    arrivalElapsed = null;
+    save();
+    // Each observation frame points to the engine decision whose operation it animates.
+    if (example.movie && example.frames[index] !== example.frames[index - 1]) {
+      stop();
+    } else if (index === length) {
+      if (!loop) stop();
+      else {
+        resumeUntil = now + 670 / getSpeed();
+        lastTime = 0;
+      }
+    }
+    render();
+  }
+
   function tick(now) {
     if (!playing) return;
     if (orbitFrame || resumeUntil > now) {
@@ -398,27 +434,25 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       lastTime = 0;
       render();
     }
+    const delta = lastTime ? (now - lastTime) * getSpeed() : 0;
+    lastTime = now;
+    if (arrivalElapsed !== null) {
+      arrivalElapsed += delta;
+      if (arrivalElapsed >= 560) finishTurn(now);
+      if (playing) frame = requestAnimationFrame(tick);
+      return;
+    }
     const { cue, motion } = timing();
     const duration = cue + (reduced.matches && cue ? 0 : motion);
     const previousElapsed = elapsed;
-    if (lastTime) elapsed += (now - lastTime) * getSpeed();
-    lastTime = now;
+    elapsed += delta;
     if (elapsed >= duration) {
-      followSlot(index, index + 1);
-      index++;
-      elapsed = 0;
-      save();
-      // Each observation frame points to the engine decision whose operation it animates.
-      if (example.movie && example.frames[index] !== example.frames[index - 1]) {
-        stop();
-      } else if (index === length) {
-        if (!loop) stop();
-        else {
-          resumeUntil = now + 670 / getSpeed();
-          lastTime = 0;
-        }
-      }
-      render();
+      const hand = repetitions[index];
+      const insideHand = hand && repetitions[index + 1] === hand && example.frames[index] === example.frames[index + 1];
+      if (example.movie && !isFramingTurn(index) && !insideHand) {
+        arrivalElapsed = 0;
+        render();
+      } else finishTurn(now);
     } else if (startsCornerSequence(index) && previousElapsed < cue && elapsed >= cue) {
       render();
     } else if (!reduced.matches && elapsed > cue) {
