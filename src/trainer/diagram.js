@@ -76,30 +76,40 @@ function regripArrow(project, camera, move, token) {
 
 const faceNames = { U: "上面", D: "下面", F: "正面", B: "背面", R: "右面", L: "左面" };
 
-function faceCue(cube, project, camera, move, token) {
-  const face = token[0];
-  const normal = faceNormals[face];
+function layerCue(cube, project, camera, move, token) {
   const axis = [0, 1, 2].map(i => Number(i === move.axis));
-  const hidden = dot(normal, camera) < .28;
-  const stickers = stickerGeometry.filter(sticker => sticker.face === face);
-  const right = normal[1] ? [1, 0, 0] : cross([0, 1, 0], normal);
-  const up = cross(normal, right);
-  const inset = point => `${number(49 + 19 * dot(point, right))},${number(45 - 19 * dot(point, up))}`;
-  const projectCue = hidden ? inset : project;
-  const triangles = stickers.filter(sticker => sticker.position.length === 2).map(({ point }) => {
-    const center = add(point, scale(normal, .502));
-    const direction = unit(scale(cross(axis, point), -Math.sign(move.turns)));
+  const sides = FACES.filter(face => !dot(axis, faceNormals[face]));
+  const visible = sides.filter(face => dot(faceNormals[face], camera) >= .28);
+  const insetFace = visible.length ? null : sides.reduce((best, face) =>
+    dot(camera, faceNormals[face]) > dot(camera, faceNormals[best]) ? face : best, sides[0]);
+  const inset = (point, right, up) => `${number(49 + 19 * dot(point, right))},${number(53 - 19 * dot(point, up))}`;
+  const panel = insetFace ? '<rect x="10" y="18" width="78" height="85" rx="8" fill="#fffdf3" stroke="#b1c6b8"/><rect x="20" y="24" width="58" height="58" rx="4" fill="#29302d"/>' : "";
+  const faces = (insetFace ? [insetFace] : visible).map(face => {
+    const normal = faceNormals[face];
+    const right = normal[1] ? [1, 0, 0] : cross([0, 1, 0], normal);
+    const up = cross(normal, right);
+    const projectCue = insetFace ? point => inset(point, right, up) : project;
+    const direction = scale(cross(axis, normal), -Math.sign(move.turns));
     const wing = cross(normal, direction);
-    const tip = projectCue(add(center, scale(direction, .31)));
-    const base = add(center, scale(direction, -.20));
-    const corners = [-.21, .21].map(side => projectCue(add(base, scale(wing, side))));
-    return `<polygon points="${tip} ${corners.join(" ")}" fill="#173d33" stroke="#fffdf3" stroke-width="${hidden ? 1.25 : 2.7}" stroke-linejoin="round"/>`;
+    const stickers = stickerGeometry.filter(sticker => sticker.face === face);
+    const surface = insetFace ? stickers.map(({ position, point }) =>
+      `<path d="${plate(projectCue, point, right, up, .438, .10)}" fill="${palette[cube.sticker(position, face)]}"/>`).join("") +
+      `<text x="49" y="95" text-anchor="middle" fill="#173d33" font-family="sans-serif" font-size="10" font-weight="700">${faceNames[face]}</text>` : "";
+    const triangles = stickers.filter(({ point }) => move.includes(point)).map(({ position, point }) => {
+      const center = add(point, scale(normal, .502));
+      const halfTurn = Math.abs(move.turns) === 2;
+      const mark = offset => {
+        const tip = projectCue(add(center, scale(direction, offset + (halfTurn ? .15 : .30))));
+        const base = add(center, scale(direction, offset - (halfTurn ? .13 : .22)));
+        const corners = [-1, 1].map(side =>
+          projectCue(add(base, scale(wing, side * (halfTurn ? .16 : .22)))));
+        return `<polygon points="${tip} ${corners.join(" ")}" fill="#173d33" stroke="#fffdf3" stroke-width="${insetFace ? 1 : 2.1}" stroke-linejoin="round"/>`;
+      };
+      return `<g data-cue-sticker="${position}:${face}">${halfTurn ? mark(-.17) + mark(.17) : mark(0)}</g>`;
+    }).join("");
+    return surface + triangles;
   }).join("");
-  const panel = hidden ? `<rect x="10" y="10" width="78" height="84" rx="8" fill="#fffdf3" stroke="#b1c6b8"/>
-    <rect x="20" y="16" width="58" height="58" rx="4" fill="#29302d"/>
-    ${stickers.map(({ position, point }) => `<path d="${plate(inset, point, right, up, .438, .10)}" fill="${palette[cube.sticker(position, face)]}"/>`).join("")}
-    <text x="49" y="87" text-anchor="middle" fill="#173d33" font-family="sans-serif" font-size="10" font-weight="700">${faceNames[face]}</text>` : "";
-  return `<g data-direction="${token}" data-cue="face" data-target-face="${face}" data-cue-placement="${hidden ? "inset" : "surface"}">${panel}${triangles}</g>`;
+  return `<g data-direction="${token}" data-cue="face" data-cue-placement="${insetFace ? "inset" : "surface"}" aria-hidden="true">${panel}${faces}</g>`;
 }
 
 export function slotView(positions, fallback = "front") {
@@ -109,7 +119,7 @@ export function slotView(positions, fallback = "front") {
 
 export function cubeSvg(cube, {
   view, focus = [], work = [], token, fraction = 0, dim = false, shadow = true,
-  label = "キューブの立体図", compact = false,
+  label = "キューブの立体図", compact = false, showCue = true,
 } = {}) {
   view = view ?? slotView(work);
   const camera = unit(cameras[view] ?? cameras.front);
@@ -150,7 +160,7 @@ export function cubeSvg(cube, {
   }
   planes.sort((a, b) => a.depth - b.depth);
   const shade = shadow && view !== "top" ? '<ellipse cx="180" cy="267" rx="98" ry="12" fill="#40402d" opacity=".08"/><ellipse cx="180" cy="267" rx="73" ry="7" fill="#40402d" opacity=".06"/>' : "";
-  const cue = !move || fraction ? "" : /^[xyz]/.test(token) ?
-    regripArrow(project, camera, move, token) : faceCue(cube, project, camera, move, token);
+  const cue = !showCue || !move || fraction ? "" : /^[xyz]/.test(token) ?
+    regripArrow(project, camera, move, token) : layerCue(cube, project, camera, move, token);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 295" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${cue}</svg>`;
 }

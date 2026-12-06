@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Cube, FACES, moveGeometry } from "../src/engine/cube.js";
+import { Cube, FACES, IS, MIRIS, moveGeometry } from "../src/engine/cube.js";
 import { STEPS, finalCornersDone, slotAt, workSlots } from "../src/engine/conditions.js";
 import { solveScramble } from "../src/engine/solver.js";
 import { course, focusedPositions, guides, practice, observation, observationCount } from "../src/trainer/fixtures.js";
 import { cubeSvg, rotatePoint, slotView, stickerPlacement } from "../src/trainer/diagram.js";
-import { moveWords } from "../src/trainer/player.js";
+import { moveWords, repetitionFrames } from "../src/trainer/player.js";
 import { ruby } from "../src/trainer/reading.js";
 import { originalUrl } from "../src/trainer/sources.js";
 
@@ -119,10 +119,28 @@ test("観戦用の全スクランブルが実際の履歴に従い、工程を�
   }
 });
 
-test("持ち替えには矢印、面の回転には三角形を表示し、裏側も見える", () => {
+test("IS / MirIS の連続回数を数え、準備の手や履歴上の判断の境界で区切る", () => {
+  const moves = ["D", ...IS, ...IS, "U", ...MIRIS, ...IS, ...IS];
+  const action = {};
+  const frames = moves.map((_, i) => i < 18 ? action : {});
+  const groups = repetitionFrames({ moves, frames });
+  assert.equal(groups[0], undefined);
+  assert.deepEqual(groups[1], { name: "右の4手", start: 1, size: 4, count: 2 });
+  assert.equal(groups[1], groups[8]);
+  assert.equal(groups[9], undefined);
+  assert.deepEqual(groups[10], { name: "左の4手", start: 10, size: 4, count: 1 });
+  assert.deepEqual(groups[14], { name: "右の4手", start: 14, size: 4, count: 1 });
+  assert.equal(groups[18], undefined);
+  assert.equal(repetitionFrames({ moves })[18].count, 2);
+  assert.equal(repetitionFrames({ moves: IS.slice(0, -1) }).filter(Boolean).length, 0);
+});
+
+test("持ち替えには矢印、層の回転には側面の動くシールに三角形を表示する", () => {
   const cube = new Cube();
+  const marks = markup => [...markup.matchAll(/data-cue-sticker="([^"]+)"/g)].map(match => match[1]);
+  const front = token => cubeSvg(cube, { view: "front", token });
   for (const view of ["front", "left", "back", "backRight", "bottom", "top"]) {
-    for (const token of ["U", "R'", "F2", "D", "L2", "B'", "x", "y'", "z2", "Dw"]) {
+    for (const token of ["U", "R'", "F2", "D", "L2", "B'", "x", "y'", "z2", "Dw", "Uw'"]) {
       const markup = cubeSvg(cube, { view, token });
       assert.equal((markup.match(/data-direction=/g) ?? []).length, 1);
       assert.ok(!markup.includes("NaN"), `${view}/${token}`);
@@ -130,26 +148,34 @@ test("持ち替えには矢印、面の回転には三角形を表示し、裏�
         assert.ok(markup.includes('data-cue="regrip"'));
         assert.ok(!markup.includes("<polygon"));
       } else {
-        assert.ok(markup.includes(`data-target-face="${token[0]}"`));
-        assert.equal((markup.match(/<polygon/g) ?? []).length, 4);
+        assert.ok(marks(markup).length >= 3, `${view}/${token}`);
+        const move = moveGeometry(token);
+        const placements = stickerPlacement(cube);
+        for (const mark of marks(markup)) {
+          const [position, face] = mark.split(":");
+          const sticker = placements.find(sticker => sticker.position === position && sticker.face === face);
+          assert.ok(move.includes(sticker.point) && sticker.normal[move.axis] === 0, mark);
+        }
+        assert.equal((markup.match(/<polygon/g) ?? []).length, marks(markup).length * (token.endsWith("2") ? 2 : 1));
       }
       assert.ok(!cubeSvg(cube, { view, token, fraction: .25 }).includes("data-direction="));
     }
   }
-  const rear = cubeSvg(cube, { view: "front", token: "B" });
-  const reversed = cubeSvg(cube, { view: "front", token: "B'" });
-  assert.ok(rear.includes('data-target-face="B" data-cue-placement="inset"'));
-  assert.ok(!rear.includes('data-sticker="B:B"'));
-  assert.ok(cubeSvg(cube, { view: "back", token: "B" }).includes('data-cue-placement="surface"'));
-  assert.ok(cubeSvg(cube, { view: "front", token: "Dw" }).includes('data-target-face="D" data-cue-placement="inset"'));
-  const topTriangle = markup => {
-    const [tip, a, b] = [...markup.matchAll(/<polygon points="([^"]+)"/g)]
-      .map(match => match[1].split(" ").map(point => point.split(",").map(Number)))
-      .find(points => points.every(([, y]) => y < 31));
-    return tip[0] - (a[0] + b[0]) / 2;
+  assert.deepEqual(marks(front("U")).sort(), ["UF:F", "UFR:F", "UFR:R", "ULF:F", "UR:R", "URB:R"]);
+  assert.equal(marks(front("Dw")).length, 12);
+  assert.ok(front("B").includes('data-cue-placement="surface"'));
+  const top = cubeSvg(cube, { view: "top", token: "U" });
+  assert.ok(top.includes('data-cue-placement="inset"'));
+  assert.equal(marks(top).length, 3);
+  const heading = (markup, sticker) => {
+    const points = markup.split(`data-cue-sticker="${sticker}"><polygon points="`)[1].split('"')[0];
+    const [tip, a, b] = points.split(" ").map(point => point.split(",").map(Number));
+    return tip.map((value, i) => value - (a[i] + b[i]) / 2);
   };
-  assert.ok(topTriangle(rear) > 0);
-  assert.ok(topTriangle(reversed) < 0);
+  assert.ok(heading(front("U"), "UF:F")[0] < 0);
+  assert.ok(heading(front("U'"), "UF:F")[0] > 0);
+  assert.ok(heading(front("R"), "FR:F")[1] < 0);
+  assert.ok(heading(front("L"), "LF:F")[1] > 0);
 
   for (const edge of ["FR", "RB", "BL", "LF"]) {
     const work = [edge, "D" + edge];

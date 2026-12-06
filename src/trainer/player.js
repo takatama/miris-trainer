@@ -1,4 +1,4 @@
-import { operation } from "../engine/cube.js";
+import { IS, MIRIS, operation } from "../engine/cube.js";
 import { cubeSvg, slotView } from "./diagram.js";
 import { focusedPositions, workPositions } from "./fixtures.js";
 import { icon } from "./ui.js";
@@ -27,6 +27,27 @@ export function moveWords(token) {
     name: `${layer}を回す`, direction,
     tip: `${layer}を正面から見た回転方向です。`,
   };
+}
+
+export function repetitionFrames({ moves, frames }) {
+  const repetitions = new Array(moves.length);
+  const algorithms = [{ name: "右の4手", moves: IS }, { name: "左の4手", moves: MIRIS }];
+  const matches = (algorithm, from, action) => algorithm.every((token, offset) =>
+    moves[from + offset] === token && frames?.[from + offset] === action);
+  for (let start = 0; start < moves.length;) {
+    const action = frames?.[start];
+    const algorithm = algorithms.find(({ moves }) => matches(moves, start, action));
+    if (!algorithm) {
+      start++;
+      continue;
+    }
+    const size = algorithm.moves.length;
+    let end = start + size;
+    while (matches(algorithm.moves, end, action)) end += size;
+    repetitions.fill({ name: algorithm.name, start, size, count: (end - start) / size }, start, end);
+    start = end;
+  }
+  return repetitions;
 }
 
 export function playerMarkup(example, saved) {
@@ -66,6 +87,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   const states = [example.cube];
   for (const token of example.moves) states.push(states.at(-1).turn(token));
   const length = example.moves.length;
+  const repetitions = repetitionFrames(example);
   let index = Math.max(0, Math.min(length, Math.trunc(saved?.index) || 0));
   let view = container.querySelector("[data-view]").value;
   let dim = Boolean(saved?.dim);
@@ -76,11 +98,17 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   let lastTime = 0;
   let resumeUntil = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const cueMs = 850;
-  const motionMs = example.movie ? 650 : 750;
+  function timing() {
+    const group = repetitions[index];
+    if (group && (example.movie || example.step)) {
+      return { cue: index === group.start ? 1300 : 0, motion: 240 };
+    }
+    return { cue: 850, motion: example.movie ? 650 : 750 };
+  }
   const currentFraction = () => {
     if (reduced.matches) return 0;
-    const t = Math.max(0, Math.min(1, (elapsed - cueMs) / motionMs));
+    const { cue, motion } = timing();
+    const t = Math.max(0, Math.min(1, (elapsed - cue) / motion));
     return t * t * (3 - 2 * t);
   };
   const action = name => container.querySelector(`[data-action="${name}"]`);
@@ -92,7 +120,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const watchedSlot = shot && ["three-slots", "yellow-cross", "yellow-alignment"].includes(shot.step) ? shot.workSlot : null;
     const work = workPositions(cube, watchedSlot ?? example.workSlot);
     const camera = view === "slot" ? slotView(work, example.view) : view;
-    diagram.innerHTML = cubeSvg(cube, { view: camera, focus: positions, dim, token: example.moves[index], fraction, work });
+    const showCue = !playing || timing().cue > 0;
+    diagram.innerHTML = cubeSvg(cube, { view: camera, focus: positions, dim, token: example.moves[index], fraction, work, showCue });
     diagram.dataset.state = cube.key;
     diagram.dataset.index = index;
   };
@@ -110,18 +139,27 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const token = example.moves[index];
     const detail = token ? moveWords(token) : null;
     const caption = container.querySelector("[data-instruction]");
+    const group = repetitions[index];
+    const rep = group && Math.floor((index - group.start) / group.size) + 1;
+    const heading = group ? `<strong>${ruby(group.name)} <span class="repeat-total" data-repetition>× ${ruby(`${group.count}回`)}</span>${group.count > 1 ?
+      `<small data-repetition-progress>${ruby(`${rep}回目`)}</small>` : ""}</strong>` : "";
+    let instruction;
     if (example.movie) {
       const wording = (shot?.reason ?? "全面完成")
         .replaceAll("右手の手順", "右の4手").replaceAll("左手の手順", "左の4手");
-      if (caption.dataset.wording !== wording) {
-        caption.dataset.wording = wording;
-        caption.innerHTML = ruby(wording);
-      }
+      instruction = group ? heading + `<span>${ruby(wording)}</span>` : ruby(wording);
+    } else if (detail) {
+      instruction = heading + (group ?
+        `<span>${ruby(detail.name)} · ${ruby(detail.direction)}</span><span>${ruby(detail.tip)}</span>` :
+        `<strong>${ruby(detail.name)}<small>${ruby(detail.direction)}</small></strong><span>${ruby(detail.tip)}</span>`);
     } else {
-      caption.innerHTML = detail ? `<strong>${ruby(detail.name)}<small>${ruby(detail.direction)}</small></strong><span>${ruby(detail.tip)}</span>` :
-        "<strong>操作完了</strong><span>実物を観察し、説明の確認ポイントと比べましょう。</span>";
-      container.querySelector("[data-notation]").textContent = token ?? "✓";
+      instruction = "<strong>操作完了</strong><span>実物を観察し、説明の確認ポイントと比べましょう。</span>";
     }
+    if (caption.dataset.wording !== instruction) {
+      caption.dataset.wording = instruction;
+      caption.innerHTML = instruction;
+    }
+    if (!example.movie) container.querySelector("[data-notation]").textContent = token ?? "✓";
     container.querySelector("[data-count]").textContent = `${index} / ${length} 手`;
     action("back").disabled = index === 0;
     action("forward").disabled = index === length;
@@ -158,7 +196,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       lastTime = 0;
       render();
     }
-    const duration = cueMs + (reduced.matches ? 0 : motionMs);
+    const { cue, motion } = timing();
+    const duration = cue + (reduced.matches && cue ? 0 : motion);
     if (lastTime) elapsed += (now - lastTime) * getSpeed();
     lastTime = now;
     if (elapsed >= duration) {
@@ -173,7 +212,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
         }
       }
       render();
-    } else if (!reduced.matches && elapsed > cueMs) {
+    } else if (!reduced.matches && elapsed > cue) {
       draw(currentFraction());
     }
     if (playing) frame = requestAnimationFrame(tick);

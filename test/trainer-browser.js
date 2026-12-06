@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { course, guides, practice, observation } from "../src/trainer/fixtures.js";
 
+import { repetitionFrames } from "../src/trainer/player.js";
+
 const [site = "http://127.0.0.1:4173/", debug = "http://127.0.0.1:9333", output = "/tmp/miris-browser-test"] = process.argv.slice(2);
 await mkdir(output, { recursive: true });
 const targets = await fetch(new URL("/json/list", debug)).then(response => response.json());
@@ -144,6 +146,27 @@ try {
   await size(390, 844, true);
   await capture("mobile-observation");
   await checkWidth();
+  const repeated = repetitionFrames(movie).find(group => group?.count > 1);
+  assert.ok(repeated, "観戦のサンプルに連続する4手がある");
+  const repeatedStage = movie.stages.find(stage => stage.start <= repeated.start && repeated.start < stage.end);
+  await click(`.watch-rail [data-seek="${repeatedStage.start}"]`);
+  await evalPage(`{
+    const forward = ${locator(moves.forward)};
+    for (let i = Number(${locator(playerDiagram)}.dataset.index); i < ${repeated.start}; i++) forward.click();
+  }`);
+  assert.equal(await read("[data-repetition]"), `× ${repeated.count}回`);
+  assert.equal(await read("[data-repetition-progress]"), "1回目");
+  await capture("mobile-observation-repetitions");
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await click(moves.play);
+  await pause(750);
+  assert.equal(await index(), repeated.start, "回数を先に見せる");
+  await until(async () => await index() === repeated.start + 1, "4手の早送りを開始");
+  await pause(400);
+  assert.ok(await index() >= repeated.start + 2, "4手の途中に通常の予告を挟まない");
+  await until(async () => await read("[data-repetition-progress]") === "2回目", "4手ごとに回数を進める");
+  await click(moves.play);
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await evalPage(`{
     const forward = ${locator(moves.forward)};
     for (let i = Number(${locator(playerDiagram)}.dataset.index); i < ${movie.moves.length}; i++) forward.click();
@@ -187,9 +210,12 @@ try {
   assert.ok(await evalPage('!!document.querySelector("[data-sticker=\\"D:D\\"]")'));
   await click("[data-dim]");
   assert.ok(await evalPage('!!document.querySelector("[data-diagram] [fill=\\"#8d9594\\"]")'));
+  assert.equal(await read("[data-cue=face]", "dataset.cuePlacement"), "surface");
+  assert.equal(await evalPage('document.querySelectorAll("[data-cue-sticker]").length'), 6);
+  await select("[data-view]", "top");
   assert.equal(await read("[data-cue=face]", "dataset.cuePlacement"), "inset");
-  assert.equal(await read("[data-cue=face]", "dataset.targetFace"), "U");
-  assert.equal(await evalPage('document.querySelectorAll("[data-cue=face] polygon").length'), 4);
+  assert.equal(await evalPage('document.querySelectorAll("[data-cue-sticker]").length'), 3);
+  assert.equal(await evalPage('document.querySelectorAll("[data-cue=face] polygon").length'), 6);
   await capture("mobile-hidden-face");
   await tap("[data-open-settings]");
   assert.ok(await evalPage('document.querySelector("[data-settings]").open'));
@@ -214,6 +240,12 @@ try {
   await click("[data-close-settings]");
   await click(moves.reset);
   assert.equal(await index(), 0);
+
+  await go("#practice/is", "基本の回転手順");
+  assert.equal(await read("[data-repetition]"), "× 1回");
+  assert.equal(await read("[data-cue=face]", "dataset.cuePlacement"), "surface");
+  assert.ok(await read('[data-cue-sticker="UF:F"] polygon', "outerHTML"));
+  await capture("mobile-upper-layer-left");
 
   await go("#daisy/middle", course[0].title);
   await click(moves.reset);

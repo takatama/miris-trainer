@@ -98,7 +98,8 @@ main:focus { outline: 0; }
 .player-body { padding: 13px 15px 8px; }
 .move-detail { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid #ebede4; min-height: 61px; padding: 0 0 10px; }
 .move-detail strong { display: block; font-size: 15px; letter-spacing: -.025em; }
-.move-detail span { display: block; color: var(--muted); font-size: 11px; line-height: 1.65; margin-top: 3px; }
+.move-detail [data-instruction] > span { display: block; color: var(--muted); font-size: 11px; line-height: 1.65; margin-top: 3px; }
+.repeat-total { color: var(--green-dark); white-space: nowrap; }
 .move-badge { display: grid; place-items: center; padding: 6px; min-width: 38px; min-height: 37px; border-radius: 7px; color: var(--green-dark); background: #edf1e7; font: 750 17px ui-monospace, monospace; }
 .player-actions { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px 44px; gap: 7px; padding-top: 12px; }
 .player-actions button, .plain-button, .primary-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; border-radius: 8px; font-size: 13px; font-weight: 750; white-space: normal; }
@@ -244,7 +245,6 @@ main:focus { outline: 0; }
   .player-body { padding: 8px 10px 4px; }
   .move-detail { min-height: 46px; padding-bottom: 6px; }
   .move-detail strong { font-size: 14px; }
-  .move-detail span { font-size: 11px; }
   .player-actions { padding-top: 7px; grid-template-columns: 46px minmax(0, 1fr) 46px 46px; }
   .player-options { margin-top: 1px; }
   .player-options .quiet { min-height: 40px; }
