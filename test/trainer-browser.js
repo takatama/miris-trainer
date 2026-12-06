@@ -387,7 +387,7 @@ try {
   const cueState = () => evalPage(`{
     const diagram = document.querySelector("[data-diagram]");
     const guides = [...diagram.querySelectorAll("[data-watch-focus-ring], [data-work-slot], [data-cue]")];
-    return [guides.map(guide => guide.outerHTML), diagram.getAnimations({ subtree: true }).length];
+    [guides.map(guide => guide.outerHTML), diagram.getAnimations({ subtree: true }).length];
   }`);
   const waitingCue = await cueState();
   assert.ok(waitingCue[0].length);
