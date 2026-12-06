@@ -214,6 +214,43 @@ test("STEP 3 の開始と4手の直前に、使うスロットと注目ピース
   }
 });
 
+test("STEP 3 のエッジの行き先は横の色が合うセンターの上に表示される", () => {
+  for (let sample = 0; sample < observationCount; sample++) {
+    const movie = observation(sample);
+    const hands = repetitionFrames(movie);
+    for (const start of new Set(movie.actionStarts)) {
+      const shot = movie.frames[start];
+      if (!shot.rule.startsWith("pair-")) continue;
+      const cube = movie.cube.apply(movie.moves.slice(0, start));
+      const { pairAlignment, pairCorner, work } = observationScene(cube, shot);
+      const hand = hands.slice(start).find(Boolean);
+      const beforeHand = movie.cube.apply(movie.moves.slice(0, hand.start));
+      const [cornerDestination, faceUp] = pairCorner;
+      assert.equal(beforeHand.apply(movie.moves.slice(hand.start, hand.start + 4)).locate(shot.focus[1].piece), cornerDestination);
+      assert.ok(cornerDestination.includes(faceUp));
+      const cornerImage = cubeSvg(beforeHand, {
+        view: slotView(observationScene(beforeHand, shot, false).work), destination: pairCorner,
+      });
+      assert.ok(cornerImage.includes("data-watch-destination"));
+      const edge = shot.focus[0].piece;
+      const source = cube.locate(edge);
+      const side = [...source].find(face => face !== "U");
+      if (hands[start] || !movie.moves[start].startsWith("U")) {
+        assert.equal(pairAlignment, undefined);
+        continue;
+      }
+      const [target, face] = pairAlignment;
+      assert.equal(cube.turn(movie.moves[start]).locate(edge), target);
+      assert.equal(cube.sticker(source, side), cube.center(face));
+      const focusStickers = [...source].map(face => [source, face]);
+      const image = cubeSvg(cube, { view: slotView(work), work, focusStickers, destination: pairAlignment });
+      assert.match(image, /data-watch-destination(?:[ >])/);
+      assert.match(image, /data-watch-focus(?:[ />])/);
+      assert.match(image, /data-work-slot/);
+    }
+  }
+});
+
 test("行き先の円錐は下面・正面・右面それぞれの法線に沿う", () => {
   const cube = new Cube();
   for (const [face, angle] of [["D", 0], ["F", 120], ["R", -120]]) {

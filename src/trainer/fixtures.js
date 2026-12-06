@@ -150,6 +150,19 @@ export function observationScene(cube, action, includeDestination = true) {
   const work = workPositions(cube, displayedSlot(action));
   let destination;
   let detour;
+  let pairAlignment;
+  let pairCorner;
+  if (includeDestination && action?.rule.startsWith("pair-")) {
+    const paired = cube.apply(tokens(action));
+    pairCorner = [paired.locate(moving[1].piece), "U"];
+    const setup = action.operations[0].token;
+    if (action.operations.length > IS.length && setup.startsWith("U")) {
+      const aligned = cube.turn(setup);
+      const target = aligned.locate(moving[0].piece);
+      const face = [...target].find(side => side !== "U");
+      pairAlignment = [target, face];
+    }
+  }
   if (includeDestination && action?.step === "yellow-cross" && action.rule.startsWith("feed-")) {
     const placement = yellowPlacement(cube, action);
     detour = placement.detour;
@@ -161,7 +174,7 @@ export function observationScene(cube, action, includeDestination = true) {
       destination = [target, face];
     }
   }
-  return { positions, focusStickers, work, destination, detour, cornerSetup };
+  return { positions, focusStickers, work, destination, detour, cornerSetup, pairAlignment, pairCorner };
 }
 
 export function observationWords(action) {

@@ -187,7 +187,7 @@ function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
 
 export function cubeSvg(cube, {
   view, focus = [], work = [], fixedWork = false, focusStickers = [], destination, blocked, token, fraction = 0, dim = false, shadow = true,
-  label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false, slotPreview,
+  label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false,
 } = {}) {
   view = view ?? slotView(work);
   const camera = unit(cameraVector(view));
@@ -260,5 +260,5 @@ export function cubeSvg(cube, {
     <path d="M-7 -7 L7 7 M7 -7 L-7 7" fill="none" stroke="#fffdf3" stroke-width="8" stroke-linecap="round"/>
     <path d="M-7 -7 L7 7 M7 -7 L-7 7" fill="none" stroke="#b22031" stroke-width="4.5" stroke-linecap="round"/>
   </g>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? ` data-watch-preview="${previewDestination}"` : ""}${slotPreview ? ` data-watch-slot-preview="${slotPreview}"` : ""}${landing ? ` data-watch-destination-face="${destination[1]}"` : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${workOutline.join("")}${cue}${marker}${blockedMark}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? ` data-watch-preview="${previewDestination}"` : ""}${landing ? ` data-watch-destination-face="${destination[1]}"` : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${workOutline.join("")}${cue}${marker}${blockedMark}</svg>`;
 }

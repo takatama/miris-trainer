@@ -74,7 +74,7 @@ export function playerMarkup(example, saved) {
       <div class="cube-legend"><span data-slot-legend hidden><i class="legend-work"></i>${ruby(example.slotLabel ?? "作業用スロット")}</span></div>
     </div>
     ${n ? `<div class="player-body">
-      <div class="move-detail"><div data-instruction aria-live="polite"></div>${example.movie ? "" : '<div class="move-badge" data-notation></div>'}</div>
+      <div class="move-detail"><div data-instruction aria-live="polite"></div>${example.movie ? '<strong data-arrival-caption role="status"></strong>' : '<div class="move-badge" data-notation></div>'}</div>
       <div class="player-actions">
         <button type="button" class="square" data-action="back" aria-label="1手戻る" title="1手戻る">${icon("skipBack")}</button>
         <button type="button" class="play-button" data-action="play">${icon("play")}<span>${example.movie ? ruby("この動きを見る") : "再生"}</span></button>
@@ -101,6 +101,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     visibleCounts.push(visibleCounts.at(-1) + Number(!isFramingTurn(i)));
   }
   const repetitions = repetitionFrames(example);
+  const startsPairSequence = index => example.movie && repetitions[index]?.start === index &&
+    example.frames[index]?.rule.startsWith("pair-");
   const startsCornerSequence = index => example.movie && example.frames[index]?.step === "three-more-corners" &&
     repetitions[index]?.start === index;
   const scenes = new Map();
@@ -140,6 +142,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   let waitingForDestination = false;
   let previewTimer = 0;
   let elapsed = 0;
+  let arrivalElapsed = null;
   let lastTime = 0;
   let resumeUntil = 0;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -203,6 +206,16 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   });
 
   function draw(fraction, full = false) {
+    if (arrivalElapsed !== null) {
+      const cube = states[index + 1];
+      diagram.innerHTML = cubeSvg(cube, {
+        view: displayedCamera, shadow: false,
+      });
+      diagram.dataset.state = cube.key;
+      diagram.dataset.phase = "arrival";
+      return;
+    }
+    delete diagram.dataset.phase;
     const cube = states[index];
     const shot = example.frames?.[index];
     const start = example.actionStarts?.[index];
@@ -230,7 +243,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const camera = example.movie ? (centeredSlot(shot?.step) ? slotView(work) : (destinationView || angles?.[0]) ?? "front") :
       view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
     const drawView = example.movie ? watchCamera(camera) : camera;
-    const showCue = example.movie ? playing && !orbitFrame && timing().cue > 0 : !playing || timing().cue > 0;
+    const showCue = example.movie ? (playing || slotLesson) && !orbitFrame && elapsed < timing().cue : !playing || timing().cue > 0;
     const previewing = !playing && !elapsed && !orbitFrame;
     waitingForDestination = Boolean(previewing && alternate && !destinationShown);
     if (waitingForDestination && reduced.matches) {
@@ -247,21 +260,21 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       [cube.locate(detour.piece), "U"] : undefined;
     const cleared = detour && (previewing || playing) && frameInAction === detour.prepareAt && !fraction;
     const cornerDestination = settingCorner && !fraction && !orbitFrame ? scene.cornerSetup.destination : undefined;
-    const destination = cornerDestination ?? (cleared && scene.destination ? detour.finish :
+    const pairDestination = !fraction && !orbitFrame && elapsed < timing().cue ?
+      (startsPairSequence(index) ? scene.pairCorner : index === start ? scene?.pairAlignment : undefined) : undefined;
+    const destination = pairDestination ?? cornerDestination ?? (cleared && scene.destination ? detour.finish :
       previewing && !waitingForDestination && !detour ? scene?.destination : undefined);
-    const previewDestination = waitingForDestination ? "source" :
+    const previewDestination = pairDestination ? undefined : waitingForDestination ? "source" :
       destination || blocked ? (destinationView || clearing || cleared || (cornerDestination && playing) ? "destination" : "together") : undefined;
     const insertingCorner = cornerLesson && hands && shot.rule.startsWith("place-yellow-");
-    const inHands = slotLesson && hands && (playing || index > start);
-    const slotPreview = slotLesson && !elapsed && !fraction && !orbitFrame ?
-      (inHands && index === hands.start ? "ready" : index === start ? "begin" : undefined) : undefined;
+    const inHands = slotLesson && Boolean(hands);
     const attention = slotLesson && shot.rule.startsWith("pair-") ?
       positions.slice(inHands ? 1 : 0, inHands ? 2 : 1) : positions;
     const focusStickers = slotLesson || settingCorner ? attention.flatMap(position => [...position].map(face => [position, face])) :
       annotations?.focusStickers.filter(([position]) => !insertingCorner || position === positions[0]);
     const options = { focus: insertingCorner ? positions.slice(0, 1) : positions, dim, work, fixedWork: cornerWork,
       focusStickers: clearingPiece ? [...(focusStickers ?? []), [clearingPiece, "U"]] : focusStickers,
-      destination, blocked, previewDestination, slotPreview, shadow: !example.movie };
+      destination, blocked, previewDestination, shadow: !example.movie };
     diagram.innerHTML = cubeSvg(cube, { ...options, view: drawView, token: isFramingTurn(index) ? undefined : token, fraction, showCue });
     diagram.dataset.state = cube.key;
     diagram.dataset.index = index;
@@ -279,6 +292,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   }
 
   function render() {
+    const arrived = arrivalElapsed !== null;
+    container.toggleAttribute("data-arrived", arrived);
     draw(currentFraction(), true);
     const shot = example.frames?.[index];
     const legend = container.querySelector("[data-slot-legend]");
@@ -298,7 +313,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     let instruction;
     if (example.movie) {
       const start = example.actionStarts[index];
-      const selections = shot ? repetitions.slice(start, start + shot.operations.length)
+      const aligningPair = shot?.rule.startsWith("pair-") && !group;
+      const selections = shot && !aligningPair ? repetitions.slice(start, start + shot.operations.length)
         .filter((item, offset) => item?.start === start + offset) : [];
       const planned = selections.map(item => {
         const { short } = handDetails[item.name];
@@ -314,6 +330,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       if (scene?.detour && index - start < scene.detour.prepareAt) description = "×の場所にはすでに黄色があります。上段を回してよけます。";
       else if (shot?.step === "yellow-cross" && scene?.destination) description = "スロットにある黄色いエッジを、上段の赤い印へ送ります。";
       else if (scene?.detour) description = "できている黄色をよけました。作業用スロットに次のエッジを受け取ります。";
+      else if (shot?.rule.startsWith("pair-")) description = scene?.pairAlignment && index === start && !group ?
+        "上段を回し、囲んだエッジを赤い印へ。エッジの横の色がセンターと合います。" :
+        "囲んだコーナーを破線のスロットから赤い印へ上げ、エッジと組にします。";
       else if (shot?.rule.startsWith("place-yellow-")) description = group ?
         "持ち方はそのまま。右の4手で、上のコーナーを手前の下の角に入れます。" :
         "下段だけを回して、囲んだ角を赤い印に合わせます。ここが黄色いコーナーの行き先です。";
@@ -329,12 +348,16 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       caption.dataset.wording = instruction;
       caption.innerHTML = instruction;
     }
-    if (!example.movie) container.querySelector("[data-notation]").textContent = token ?? "✓";
-    container.querySelector("[data-count]").textContent = `${visibleCounts[index]} / ${visibleCounts[length]} 手`;
+    if (example.movie) {
+      const status = container.querySelector("[data-arrival-caption]");
+      const arrivalCaption = arrived ? ruby("到達") : "";
+      if (status.innerHTML !== arrivalCaption) status.innerHTML = arrivalCaption;
+    } else container.querySelector("[data-notation]").textContent = token ?? "✓";
+    container.querySelector("[data-count]").textContent = `${visibleCounts[index + Number(arrived)]} / ${visibleCounts[length]} 手`;
     action("back").disabled = index === 0;
     action("forward").disabled = index === length;
     let playLabel = index === length ? "もう一度再生" : "再生";
-    if (example.movie) playLabel = index === length ? "最初に戻る" : elapsed ? "続きを見る" : "この動きを見る";
+    if (example.movie) playLabel = index === length ? "最初に戻る" : elapsed || arrived ? "続きを見る" : "この動きを見る";
     if (playing) playLabel = "一時停止";
     const playIcon = playing ? "pause" : example.movie && index === length ? "reset" : "play";
     action("play").setAttribute("aria-disabled", String(Boolean(orbitFrame && !playing)));
@@ -366,6 +389,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   function jump(next) {
     stop();
     elapsed = 0;
+    arrivalElapsed = null;
     const target = Math.max(0, Math.min(length, next));
     followSlot(index, target);
     index = target;
@@ -384,6 +408,25 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     jump(cursor);
   }
 
+  function finishTurn(now) {
+    followSlot(index, index + 1);
+    index++;
+    elapsed = 0;
+    arrivalElapsed = null;
+    save();
+    // Each observation frame points to the engine decision whose operation it animates.
+    if (example.movie && (example.frames[index] !== example.frames[index - 1] || startsPairSequence(index))) {
+      stop();
+    } else if (index === length) {
+      if (!loop) stop();
+      else {
+        resumeUntil = now + 670 / getSpeed();
+        lastTime = 0;
+      }
+    }
+    render();
+  }
+
   function tick(now) {
     if (!playing) return;
     if (orbitFrame || resumeUntil > now) {
@@ -398,27 +441,25 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       lastTime = 0;
       render();
     }
+    const delta = lastTime ? (now - lastTime) * getSpeed() : 0;
+    lastTime = now;
+    if (arrivalElapsed !== null) {
+      arrivalElapsed += delta;
+      if (arrivalElapsed >= 560) finishTurn(now);
+      if (playing) frame = requestAnimationFrame(tick);
+      return;
+    }
     const { cue, motion } = timing();
     const duration = cue + (reduced.matches && cue ? 0 : motion);
     const previousElapsed = elapsed;
-    if (lastTime) elapsed += (now - lastTime) * getSpeed();
-    lastTime = now;
+    elapsed += delta;
     if (elapsed >= duration) {
-      followSlot(index, index + 1);
-      index++;
-      elapsed = 0;
-      save();
-      // Each observation frame points to the engine decision whose operation it animates.
-      if (example.movie && example.frames[index] !== example.frames[index - 1]) {
-        stop();
-      } else if (index === length) {
-        if (!loop) stop();
-        else {
-          resumeUntil = now + 670 / getSpeed();
-          lastTime = 0;
-        }
-      }
-      render();
+      const hand = repetitions[index];
+      const insideHand = hand && repetitions[index + 1] === hand && example.frames[index] === example.frames[index + 1];
+      if (example.movie && !isFramingTurn(index) && !insideHand) {
+        arrivalElapsed = 0;
+        render();
+      } else finishTurn(now);
     } else if (startsCornerSequence(index) && previousElapsed < cue && elapsed >= cue) {
       render();
     } else if (!reduced.matches && elapsed > cue) {

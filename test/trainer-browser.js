@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
-import { course, guides, practice, observation } from "../src/trainer/fixtures.js";
+import { course, guides, practice, observation, observationScene } from "../src/trainer/fixtures.js";
 
 import { repetitionFrames } from "../src/trainer/player.js";
 
@@ -188,17 +188,28 @@ try {
       const hand = repetitionFrames(movie).slice(start, start + shot.operations.length).find(Boolean);
       await advanceTo(hand.start);
       await checkWorkSlot(movedFace === "R" ? "取り出すスロット" : "対象スロット");
-      assert.ok(await read('[data-diagram] [data-watch-slot-preview="ready"]', "outerHTML"));
+      assert.equal(await read("[data-diagram] [data-cue]", "dataset.direction"), movie.moves[hand.start]);
       assert.equal(await read("[data-watch-aux]", "hidden"), true);
       assert.ok(await read("[data-diagram] [data-watch-focus]", "outerHTML"));
       await capture(`mobile-watch-four-turns-${movedFace}`);
     }
-    if (shot.rule === "pair-left") {
+    if (shot.rule.startsWith("pair-")) {
       const hand = repetitionFrames(movie).slice(start, start + shot.operations.length).find(Boolean);
-      assert.ok(await evalPage(`[...document.querySelectorAll("[data-watch-focus]")].every(
-        sticker => sticker.dataset.sticker.split(":")[0].length === 2)`), "ペアを作る前はエッジに注目");
+      if (hand.start !== start) {
+        assert.ok(await evalPage(`[...document.querySelectorAll("[data-watch-focus]")].every(
+          sticker => sticker.dataset.sticker.split(":")[0].length === 2)`), "ペアを作る前はエッジに注目");
+      }
+      const scene = observationScene(movie.cube.apply(movie.moves.slice(0, start)), shot);
+      if (scene.pairAlignment) {
+        assert.ok(await read("[data-diagram] [data-watch-destination]", "outerHTML"));
+        assert.equal(await read("[data-diagram] svg", "dataset.watchDestinationFace"), scene.pairAlignment[1]);
+        assert.equal(await read("[data-diagram] svg", "dataset.watchPreview"), undefined);
+        assert.match(await read("[data-instruction]"), /囲んだエッジを赤い印へ/);
+      }
       await advanceTo(hand.start);
       if (hand.start !== start) {
+        assert.equal(await read("[data-diagram] svg", "dataset.watchDestinationFace"), "U");
+        assert.match(await read("[data-instruction]"), /コーナーを破線のスロットから赤い印へ上げ/);
         const marked = await evalPage(`[...document.querySelectorAll("[data-diagram] [data-watch-focus]")].map(
           sticker => sticker.dataset.sticker.split(":")[0])`);
         assert.ok(marked.length && marked.every(piece => piece.length === 3), "4手を回すときはコーナーに注目");
@@ -256,10 +267,21 @@ try {
   assert.equal(joined.rule, "half-from-bottom");
   assert.equal(joined.operations.length, 1);
   assert.ok(await read('.movie-player [data-watch-destination-face="U"]', "outerHTML"));
+  const controlsOffset = () => evalPage(`{
+    const player = document.querySelector(".movie-player").getBoundingClientRect();
+    document.querySelector("[data-action=play]").getBoundingClientRect().top - player.top;
+  }`);
+  const mobileControls = await controlsOffset();
   await tap(moves.play);
   await until(async () => await read("[data-diagram] [data-cue]", "dataset.direction") === joined.operations[0].token,
     "同じ面を半回転1手で予告する");
   const joinedEnd = lowerEdge + joined.operations.length;
+  await until(async () => await read(playerDiagram, "dataset.phase") === "arrival", "到達した盤面で一拍止まる");
+  assert.equal(await read("[data-arrival-caption]"), "到達");
+  assert.equal(await controlsOffset(), mobileControls, "スマートフォンで到達表示に切り替わってもボタンが動かない");
+  assert.equal(await read(marker, "outerHTML"), undefined);
+  assert.equal(await read("[data-diagram] [data-cue]", "outerHTML"), undefined);
+  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, joinedEnd)).key);
   await until(async () => await index() === joinedEnd, "半回転1手で白エッジが上段まで届く");
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, joinedEnd)).key);
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -379,21 +401,29 @@ try {
   assert.equal(await index(), thirdStage.start);
   assert.equal(Number.parseInt(await read("[data-count]"), 10), visibleBefore);
   await click(`.watch-rail [data-seek="${thirdStage.start}"]`);
-  assert.equal(await read("[data-diagram] [data-cue]", "outerHTML"), undefined);
+  const cueState = () => evalPage(`{
+    const diagram = document.querySelector("[data-diagram]");
+    const guides = [...diagram.querySelectorAll("[data-watch-focus-ring], [data-work-slot], [data-cue]")];
+    [guides.map(guide => guide.outerHTML), diagram.getAnimations({ subtree: true }).length];
+  }`);
+  await size(1440, 900, false);
+  const desktopControls = await controlsOffset();
+  const waitingCue = await cueState();
+  assert.ok(waitingCue[0].length);
+  assert.equal(waitingCue[1], 0, "待機中に同じ案内を点滅させない");
+  assert.equal(await read("[data-diagram] [data-cue]", "dataset.direction"), movie.moves[thirdStage.start]);
   await click(moves.play);
+  assert.deepEqual(await cueState(), waitingCue, "再生を押しても同じ案内を出し直さない");
+  await until(async () => await read(playerDiagram, "dataset.phase") === "arrival", "位置合わせの到達を確認する");
+  assert.deepEqual(await cueState(), [[], 0], "到達画面は盤面だけを見せる");
+  assert.equal(await controlsOffset(), desktopControls, "長い説明を到達表示に切り替えてもボタンが動かない");
+  assert.equal(await evalPage('getComputedStyle(document.querySelector("[data-instruction]")).visibility'), "hidden");
+  await size(390, 844, true);
   await until(async () => await index() === firstHand.start &&
     await read("[data-diagram] [data-cue]", "dataset.direction") === movie.moves[firstHand.start],
-    "位置合わせに続けて4手を予告");
+    "位置合わせの到達後に4手を予告");
   await checkWorkSlot();
-  const slotTiming = await evalPage(`{
-    const diagram = document.querySelector("[data-diagram]");
-    const pulse = selector => diagram.querySelector(selector)?.getAnimations()[0]?.effect.getTiming();
-    const source = pulse("[data-watch-focus-ring]");
-    const work = pulse("[data-work-slot]");
-    [source?.duration, source?.iterations, work?.delay];
-  }`);
-  const [pulseDuration, pulseCount, slotDelay] = slotTiming;
-  assert.ok(pulseCount === 2 && pulseDuration * pulseCount <= slotDelay, "注目ピースのあとでスロットを光らせる");
+  assert.equal((await cueState())[1], 0, "次の手の案内は静止表示する");
   await pause(260);
   assert.equal(await read("[data-instruction]"), beforeAction, "再生を押しても操作の説明を保つ");
   await click(moves.play);
@@ -409,6 +439,20 @@ try {
   assert.equal(await index(), chapterActionEnd, "次の説明を表示して待つ");
   assert.equal(await read("[data-instruction]"), nextInstruction);
   await click(moves.play);
+  const pairStart = [...new Set(movie.actionStarts)].find(start => {
+    const shot = movie.frames[start];
+    return shot.rule.startsWith("pair-") && shot.operations.length > 4 && shot.operations[0].token.startsWith("U");
+  });
+  const pairHand = repetitionFrames(movie).slice(pairStart).find(Boolean);
+  await click(`.watch-rail [data-seek="${thirdStage.start}"]`);
+  await advanceTo(pairStart);
+  await click(moves.play);
+  await until(async () => await index() === pairHand.start && await read(moves.play) === "この動きを見る",
+    "エッジを合わせてからコーナーの予告で待つ");
+  assert.equal(await read("[data-diagram] svg", "dataset.watchDestinationFace"), "U");
+  await click(moves.play);
+  await until(async () => await index() === pairHand.start + 4 && await read(moves.play) === "この動きを見る",
+    "別の再生でコーナーを上げて組にする");
   const seventhStage = movie.stages[6];
   await click(`.watch-rail [data-seek="${seventhStage.start}"]`);
   await pause(1100);
