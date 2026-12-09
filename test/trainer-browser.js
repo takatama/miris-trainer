@@ -413,6 +413,7 @@ try {
   assert.equal(await evalPage('Number(document.querySelector(".watch-rail [aria-current=step]").dataset.seek)'), thirdStage.start);
   assert.equal(await read("[data-watch-source]", "href"), "https://cube.rider.biz/#thCE");
   assert.equal(await read("[data-slot-legend]"), "対象スロット");
+  await until(async () => !await cameraBusy(), "STEP3の視点が落ち着く");
   await checkWorkSlot();
   const chapterActionEnd = thirdStage.start + movie.frames[thirdStage.start].operations.length;
   const beforeAction = await read("[data-instruction]");
