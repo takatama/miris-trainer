@@ -3,7 +3,7 @@ import test from "node:test";
 import { Cube, FACES, IS, MIRIS, moveGeometry } from "../src/engine/cube.js";
 import { STEPS, finalCornersDone, slotAt, workSlots } from "../src/engine/conditions.js";
 import { solveScramble } from "../src/engine/solver.js";
-import { course, focusedPositions, guides, practice, observation, observationCount, observationScene } from "../src/trainer/fixtures.js";
+import { course, focusedPositions, guides, practice, observation, observationCount, observationScene, yellowSideMatches } from "../src/trainer/fixtures.js";
 import { cubeSvg, rotatePoint, slotView, stickerPlacement, teachingViews } from "../src/trainer/diagram.js";
 import { moveWords, repetitionFrames } from "../src/trainer/player.js";
 import { ruby } from "../src/trainer/reading.js";
@@ -190,6 +190,24 @@ test("観戦する各判断のピースと行き先が主図または補助図�
   }
 });
 
+test("黄色十字の横の色から隣り合う一致と向かい合う一致を見分ける", () => {
+  const patterns = new Set();
+  for (let sample = 0; sample < observationCount; sample++) {
+    const movie = observation(sample);
+    const cube = movie.cube.apply(movie.moves.slice(0, movie.stages[4].start));
+    const { current, token, sides, pattern } = yellowSideMatches(cube);
+    const actual = token ? cube.turn(token) : cube;
+    for (const side of current) assert.equal(side.matches, cube.sticker(`U${side.face}`, side.face) === cube.center(side.face));
+    for (const side of sides) assert.equal(side.matches, actual.sticker(`U${side.face}`, side.face) === actual.center(side.face));
+    const matched = sides.filter(side => side.matches).map(side => side.face).join("");
+    if (pattern === "opposite") assert.match(matched, /^(FB|RL)$/);
+    if (pattern === "adjacent") assert.match(matched, /^(FR|RB|BL|FL)$/);
+    if (pattern === "all") assert.equal(matched.length, 4);
+    patterns.add(pattern);
+  }
+  assert.deepEqual(patterns, new Set(["adjacent", "opposite", "all"]));
+});
+
 test("STEP 3 の開始と4手の直前に、使うスロットと注目ピースが同じ図に見える", () => {
   for (let sample = 0; sample < observationCount; sample++) {
     const movie = observation(sample);
@@ -360,4 +378,15 @@ test("ルビは長い語を優先し、原典リンクを工程と左右の手�
     ["#daisy", "#cross", "#thCE", "#tco", "#tcp", "#thMC", "#f2c"]);
   assert.equal(originalUrl("is"), "https://cube.rider.biz/#is");
   assert.equal(originalUrl("miris"), "https://cube.rider.biz/#miris");
+});
+
+test("ルビは送り仮名・初出・非表示の指定を尊重する", () => {
+  assert.equal(ruby("移動 選択 周囲 残念 閉会"), "移動 選択 周囲 残念 閉会");
+  for (const word of ["囲んだ", "移す", "選び", "閉じる", "残り"]) {
+    assert.match(ruby(word), /<ruby>/);
+  }
+  assert.equal(ruby("上段と上段 & <白>", { firstOnly: true }),
+    "<ruby>上段<rt>じょうだん</rt></ruby>と上段 &amp; &lt;<ruby>白<rt>しろ</rt></ruby>&gt;");
+  assert.equal(ruby("3回回す", { firstOnly: true }), ruby("3回回す"));
+  assert.equal(ruby("上段 & <白>", { enabled: false }), "上段 &amp; &lt;白&gt;");
 });

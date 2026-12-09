@@ -1,4 +1,4 @@
-import { ruby } from "./reading.js";
+import { uiRuby as ruby } from "./reading.js";
 
 export const ORIGINAL = "https://cube.rider.biz/";
 export const DISCUSSION = "https://www.speedsolving.com/threads/mirrored-inverse-sexy-method-miris.61629/";

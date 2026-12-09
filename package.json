@@ -9,18 +9,16 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "preview": "vite preview --host 127.0.0.1",
-    "check": "node scripts/check.js",
+    "check": "node scripts/check-syntax.js",
     "miris": "node scripts/miris.js",
     "test": "node test/miris.test.js && node test/trainer.test.js",
     "verify:miris": "node scripts/verify-miris.js",
     "build": "vite build",
     "test:browser": "node test/trainer-browser.js",
+    "test:watch-ux": "node test/trainer-browser.js --audit",
     "harness": "node scripts/verify-scenarios.js && node --experimental-websocket test/mobile-game-harness.js"
   },
   "devDependencies": {
     "vite": "^8.0.14"
-  },
-  "dependencies": {
-    "three": "^0.165.0"
   }
 }

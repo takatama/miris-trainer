@@ -4,7 +4,7 @@ import { cubeSvg, slotView } from "./diagram.js";
 import { connectPlayer, playerMarkup } from "./player.js";
 import { icon } from "./ui.js";
 import { sheetPage, connectSheet } from "./sheets.js";
-import { ruby } from "./reading.js";
+import { uiRuby as ruby, setReadingMode } from "./reading.js";
 import { DISCUSSION, originalLink, originalUrl } from "./sources.js";
 
 const root = document.querySelector("#trainer");
@@ -13,6 +13,7 @@ function load() {
   try { return JSON.parse(localStorage.getItem(key)) ?? {}; } catch { return {}; }
 }
 const progress = { players: {}, done: [], ...load() };
+setReadingMode(progress.readingMode);
 function save() {
   try { localStorage.setItem(key, JSON.stringify(progress)); } catch { /* The lesson also works without storage. */ }
 }
@@ -65,6 +66,11 @@ function playbackSettings() {
     <label class="settings-speed">${ruby("再生速度")}<select data-speed>
       ${[...speeds].map(([value, label]) =>
         `<option value="${value}" ${value === playbackSpeed() ? "selected" : ""}>${label}（${value}×）</option>`).join("")}
+    </select></label>
+    <label class="settings-speed">ふりがな<select data-reading-mode>
+      <option value="all">すべての語</option>
+      <option value="first" ${progress.readingMode === "first" ? "selected" : ""}>同じ文章の最初だけ</option>
+      <option value="off" ${progress.readingMode === "off" ? "selected" : ""}>非表示</option>
     </select></label>
     <form method="dialog"><button type="submit" class="primary-button" data-close-settings>${ruby("閉じる")}</button></form>
   </dialog>`;
@@ -243,8 +249,8 @@ const watchGuides = [
   ["白十字を作り、横の色も合わせる", "白が十字に見えたら、横の色もまん中と合っているか確かめます。"],
   ["エッジとコーナーの組を3つそろえる", "上段で白いコーナーを探します。白以外の2色と同じセンターの間が、入れる「スロット」です。"],
   ["黄色のまわりに黄色を4つ", "残した1か所が「作業用スロット」。ここから黄色のエッジを上へ送ります。"],
-  ["黄色十字の横の色を合わせる", ""],
-  ["エッジをそろえ、残りを角2つに", ""],
+  ["黄色十字の横の色を合わせる", "4方向のエッジとセンターを見比べます。✓が2つなら、隣り合うか向かい合うかを確かめます。"],
+  ["エッジをそろえ、残りを角2つに", "白を上にし、手前の角を作業位置にします。"],
   ["残りの角を直して6面を完成", ""],
 ];
 
@@ -420,6 +426,14 @@ root.addEventListener("click", event => {
   }
 });
 root.addEventListener("change", event => {
+  if (event.target.matches("[data-reading-mode]")) {
+    progress.readingMode = event.target.value;
+    setReadingMode(progress.readingMode);
+    save();
+    render();
+    root.querySelector("[data-settings]").showModal();
+    root.querySelector("[data-reading-mode]").focus();
+  }
   if (event.target.matches("[data-speed]")) {
     progress.playbackSpeed = Number(event.target.value);
     save();
@@ -429,4 +443,5 @@ root.addEventListener("change", event => {
 window.addEventListener("hashchange", () => {
   if (location.hash !== "#lesson-content") render();
 });
-render();
+// Paint the initial status before preparing the requested lesson.
+requestAnimationFrame(() => setTimeout(render, 0));
