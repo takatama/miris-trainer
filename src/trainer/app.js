@@ -51,7 +51,7 @@ function header(mode) {
   const nav = [[watchPath, "見てみる", "play", "watch"], ["#review", "手もとでやる", "book", "learn"],
     ["#sheets", "手順カード", "sheet", "sheets"]];
   return `<header class="site-header"><div class="site-bar">
-    <a class="brand" href="${watchPath}"><span class="brand-mark">${icon("cube")}</span><span>My First<span class="brand-light"> Cube Solve</span></span></a>
+    <a class="brand" href="./?game=1" aria-label="MirIS タップゲームへ"><span class="brand-mark">${icon("cube")}</span><span>My First<span class="brand-light"> Cube Solve</span></span></a>
     <nav aria-label="利用方法" class="top-nav">
       ${nav.map(([url, name, graphic, id]) => `<a href="${url}" ${mode === id ? 'aria-current="page"' : ""}>${icon(graphic)}<span>${ruby(name)}</span></a>`).join("")}
     </nav>

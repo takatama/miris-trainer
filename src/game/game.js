@@ -1,0 +1,540 @@
+import "./game.css";
+import campaign from "../scenarios/campaign.json";
+import { Cube, EDGES, inverse } from "../engine/cube.js";
+import { finalCornersDone, slotAt } from "../engine/conditions.js";
+import { scramble } from "../engine/scramble.js";
+import { solve } from "../engine/solver.js";
+import { cubeSvg, orbitView } from "../trainer/diagram.js";
+import { ruby } from "../trainer/reading.js";
+import { compress, expand, faces, macros, moveTokens, prepare, shortest } from "../scenarios/model.js";
+
+const campaignKey = "miris-game-v1";
+const allQuests = campaign.chapters.flatMap(chapter => chapter.quests);
+const defaultView = "front";
+const labels = {U:"上段",R:"右面",F:"正面",D:"下段",L:"左面",B:"背面",Dw:"下2段",Uw:"上2段",x:"縦に持ち替え",y:"横に持ち替え",z:"正面軸で持つ"};
+const colors = {W:"白",Y:"黄色",R:"赤",G:"緑",O:"オレンジ",B:"青"};
+const viewNames = { U:"上面",D:"下面",F:"正面",B:"背面",R:"右面",L:"左面" };
+const asSticker = id => id.split(":");
+const baseOf = token => token.replace(/['2]$/, "");
+const safe = text => String(text).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
+const control = (attribute, value, label, addition = "") =>
+  `<button type="button" data-${attribute}="${safe(value)}"${addition}>${label}</button>`;
+
+function moveLabel(token) {
+  if (Object.hasOwn(macros, token)) return [token === "IS" ? "右の4手" : "左の4手", "⚡"];
+  const base = baseOf(token);
+  if (base === "U" && !token.endsWith("2")) return [token === "U" ? "上を左へ" : "上を右へ", token === "U" ? "←" : "→"];
+  return [labels[base], token.endsWith("2") ? "↻½" : token.endsWith("'") ? "↶" : "↻"];
+}
+
+function moveButton(token) {
+  const [label, arrow] = moveLabel(token);
+  return control("move", token, `<span class="mg-key-symbol"><span aria-hidden="true">${arrow}</span> <b>${token}</b></span><span>${label}</span>`,
+    ` aria-label="${safe(label + " " + token)}"`);
+}
+
+function loadProgress() {
+  try { return JSON.parse(localStorage.getItem(campaignKey)) ?? {}; } catch { return {}; }
+}
+
+export function mountGame(root, { preview = false, free = false } = {}) {
+  const loaded = preview ? {} : loadProgress();
+  const progress = {
+    current: typeof loaded.current === "string" ? loaded.current : allQuests[0].id,
+    completed: Array.isArray(loaded.completed) ? loaded.completed : [],
+    colorOffset: Number.isInteger(loaded.colorOffset) ? loaded.colorOffset : preview ? 0 : Math.floor(Math.random()*4),
+    session: loaded.session,
+  };
+  let quest, board, cube, view, group, seed;
+  let playing, frame, effect, aborted = false;
+  let status, message, combo, history, tokens, hint, showGuide, broken, clockStart, clockStop, draftMode;
+  let menuChapter, heatmap, gaugeRoute;
+  let strip, prompt, chapterLabel, track, diagram, dock, panel, statusLine, gauge, freePicker, undo, next, peek;
+
+  const writeProgress = () => {
+    if (preview || free || draftMode) return;
+    progress.session = {id:quest.id, taps:history.map(item => item.tap), status};
+    try { localStorage.setItem(campaignKey, JSON.stringify(progress)); } catch { /* Progress remains available in memory. */ }
+  };
+
+  function shell() {
+    root.innerHTML = `<main class="mg" data-game>
+      <header class="mg-header" data-game-header>
+        <div class="mg-top">
+          <div class="mg-identity"><span class="mg-brand">Mir<span>IS</span></span><span class="mg-chapter" data-chapter></span></div>
+          ${control("menu","","☰ <span>メニュー</span>",' class="mg-menu" aria-haspopup="dialog"')}
+        </div>
+        <div class="mg-track" data-track role="progressbar" aria-label="キャンペーン進行" aria-valuemin="0" aria-valuemax="${allQuests.length}"></div>
+        <h1 class="mg-title" data-title></h1>
+        <p class="mg-prompt" data-prompt></p>
+        <div class="mg-help">
+          ${control("tip","","💡 コツ", ' aria-haspopup="dialog"')}
+          ${control("hint","","💡 次の一手ヒント")}
+        </div>
+      </header>
+      <section class="mg-stage" aria-label="キューブ">
+        <div class="mg-cube" data-cube></div>
+        <div class="mg-view">
+          ${control("peek","","👀 裏・底を見る", ' aria-pressed="false"')}
+          ${control("free-picker","","", ' hidden aria-haspopup="dialog"')}
+        </div>
+      </section>
+      <section class="mg-dock" data-dock aria-label="操作">
+        <div class="mg-status"><div class="mg-message" role="status" data-message></div><div class="mg-gauge" data-gauge hidden></div></div>
+        <div class="mg-keys" data-keys></div>
+        <div class="mg-dock-footer">
+          ${control("undo","","↩ 1手戻す")}
+          ${control("next","","次へ →")}
+        </div>
+      </section>
+      <div class="mg-panel" data-panel hidden></div>
+    </main>`;
+    const get = name => root.querySelector(`[data-${name}]`);
+    strip = get("game"); chapterLabel = get("chapter"); track = get("track"); prompt = get("prompt");
+    diagram = get("cube"); dock = get("keys"); panel = get("panel"); statusLine = get("message"); gauge = get("gauge");
+    freePicker = get("free-picker"); undo = get("undo"); next = get("next"); peek = get("peek");
+  }
+
+  function setQuest(selected, restore = false, sandbox = false) {
+    cancelAnimationFrame(frame);
+    quest = selected;
+    draftMode = sandbox;
+    board = prepare(quest, progress.colorOffset);
+    cube = board.cube;
+    if (free) {
+      const source = scramble({seed, length:12});
+      cube = new Cube().apply(source.moves);
+      board = {cube, setupMoves:source.moves, keeps:finalCornersDone, damage:() => [], allowed:() => true, plan:[]};
+    }
+    if (draftMode) board = {...board, keeps:() => false, damage:() => [], allowed:() => true};
+    history = [];
+    tokens = [];
+    combo = 0;
+    view = quest.camera.view;
+    group = "U";
+    hint = null;
+    showGuide = false;
+    broken = [];
+    gaugeRoute = null;
+    playing = false;
+    status = "ready";
+    message = "";
+    clockStart = null;
+    clockStop = null;
+    if (restore && loaded.session?.id === quest.id && Array.isArray(loaded.session.taps)) {
+      for (const tap of loaded.session.taps) {
+        if (!quest.controls.includes(tap)) break;
+        if (quest.mechanic === "combo" && tap !== comboSequence()[combo]) break;
+        recordTap(tap);
+        if (quest.mechanic === "combo") combo++;
+        if (board.damage(cube).length) break;
+      }
+      broken = board.damage(cube);
+      if (broken.length) setStatus("guard", quest.copy.guardTriggered);
+      if (loaded.session.status === "complete" && progress.completed.includes(quest.id)) setStatus("complete", quest.copy.success);
+    }
+    progress.current = quest.id;
+    closePanel();
+    chapterLabel.textContent = free ? "フリー挑戦" : draftMode ? "盤面を作る" : `チャプター ${quest.chapterId}`;
+    root.querySelector("[data-title]").textContent = quest.title;
+    prompt.textContent = quest.copy.prompt;
+    prompt.classList.toggle("mg-prompt-long", [...quest.copy.prompt].length > 46);
+    peek.hidden = !quest.camera.peekViews.length;
+    freePicker.hidden = !(free || draftMode);
+    freePicker.textContent = `面を選ぶ · ${labels[group]}`;
+    updateControls();
+    draw();
+    refresh();
+    writeProgress();
+  }
+
+  const comboSequence = () => Array.from({length:quest.goal.params.repeats}, () => macros[quest.goal.params.macro]).flat();
+
+  function updateControls() {
+    dock.innerHTML = !free && !draftMode && quest.mechanic === "choice" ?
+      quest.choices.map((choice, index) => control("choice", index, safe(choice.label))).join("") :
+      (free || draftMode ? [group, group + "'", group + "2"] : quest.controls).map(moveButton).join("");
+    dock.dataset.count = dock.childElementCount;
+  }
+
+  function draw(camera = view, token, fraction = 0) {
+    const slot = quest.camera.showWorkSlot && board.work ? slotAt(cube, board.work) : null;
+    const focus = broken.length ? broken : quest.camera.showFocus ? board.focus : [];
+    const targets = quest.targetStickers ?? [];
+    const focusStickers = (heatmap || (quest.mechanic === "spot" && (showGuide || status === "complete"))) ? targets.map(asSticker) : [];
+    const destMode = quest.camera.destinationCueMode;
+    const destination = (destMode === "always" || (destMode === "hint" && showGuide)) && quest.camera.destinationSticker;
+    diagram.innerHTML = cubeSvg(cube, {view:camera, compact:true, tight:true, shadow:false, token, fraction,
+      showCue:false, focus, focusStickers, work:slot ? [slot.corner,slot.edge] : [], destination: destination ? asSticker(destination) : undefined});
+    if (status === "complete" && quest.mechanic === "spot") diagram.dataset.spark = "true";
+    else delete diagram.dataset.spark;
+    if (heatmap || broken.length) {
+      for (const path of diagram.querySelectorAll("[data-sticker]")) {
+        if (heatmap && targets.includes(path.dataset.sticker)) path.classList.add("hit-preview");
+        if (broken.includes(asSticker(path.dataset.sticker)[0])) path.classList.add("guard-damage");
+      }
+    }
+  }
+
+  function animate(duration, paint) {
+    if (aborted) return Promise.resolve();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      paint(1);
+      return Promise.resolve();
+    }
+    const started = performance.now();
+    return new Promise(resolve => {
+      const tick = now => {
+        if (aborted) return resolve();
+        const t = Math.min(1, (now-started)/duration);
+        paint(t);
+        if (t === 1) resolve();
+        else frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    });
+  }
+
+  async function orbit(to) {
+    if (view === to) return;
+    const from = view;
+    await animate(220, t => draw(orbitView(from,to,1-(1-t)**3)));
+    view = to;
+    draw();
+  }
+
+  async function replay(moves) {
+    for (const token of moves) {
+      if (aborted) return;
+      await animate(moves.length > 1 ? 110 : 175, t => draw(view, token, t*t*(3-2*t)));
+      cube = cube.turn(token);
+      draw();
+    }
+  }
+
+  function recordTap(tap, before = cube) {
+    const moves = expand(tap);
+    history.push({tap, before, combo});
+    tokens.push(...moves);
+    cube = before.apply(moves);
+  }
+
+  function setStatus(value, text = "") {
+    status = value;
+    message = text;
+  }
+
+  function finish() {
+    setStatus("complete", free ? "全面完成！" : quest.copy.success);
+    if (free) clockStop = performance.now();
+    if (!preview && !free && !progress.completed.includes(quest.id)) progress.completed.push(quest.id);
+  }
+
+  function elapsed() {
+    return clockStart === null ? 0 : Math.max(0, Math.floor(((clockStop ?? performance.now()) - clockStart)/1000));
+  }
+  function updateClock() {
+    if (!free || !strip.isConnected || aborted || status === "complete") return;
+    setTimerText();
+    requestAnimationFrame(updateClock);
+  }
+  function setTimerText() {
+    const seconds = elapsed();
+    strip.dataset.elapsed = seconds;
+    const text = `${history.length}手 · ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`;
+    if (gauge.textContent !== text) gauge.textContent = text;
+  }
+
+  function refresh() {
+    Object.assign(strip.dataset, {quest:quest.id, status, view, board:cube.key, group,
+      moves:history.length, colorOffset:progress.colorOffset, busy:String(playing)});
+    strip.classList.toggle("heatmap", Boolean(heatmap));
+    strip.classList.toggle("mg-guard", status === "guard");
+    track.style.setProperty("--progress", `${progress.completed.length/allQuests.length*100}%`);
+    track.setAttribute("aria-valuenow", progress.completed.length);
+    const base = {spot:"色とピースの形を見てみよう。",combo:"光った順にタップ。",choice:"当てはまる作戦を選ぼう。",mission:"タップで盤面を動かそう。"};
+    statusLine.textContent = message || (free ? "6面の色をそろえよう。" : base[quest.mechanic]);
+    gauge.hidden = !(free || (!draftMode && (quest.mechanic === "combo" || quest.guard.reassuranceGauge)));
+    if (free) setTimerText();
+    else if (!draftMode && quest.mechanic === "combo") {
+      const total = comboSequence().length;
+      gauge.innerHTML = `<progress value="${combo}" max="${total}" aria-label="コンボ"></progress><span>${Math.floor(combo/4)} / ${total/4} セット</span>`;
+    } else if (!draftMode && quest.guard.reassuranceGauge) {
+      if (!gaugeRoute || gaugeRoute.key !== cube.key) {
+        gaugeRoute = {key:cube.key, taps:shortest(quest,board,cube,8)};
+      }
+      const complete = quest.chapterId === 6 ? EDGES.every(pos => cube.isSolved(pos)) && quest.goal.id === "three-more-corners" && board.keeps(cube) : finalCornersDone(cube);
+      const remaining = complete ? [] : gaugeRoute.taps && [...gaugeRoute.taps, ...compress(board.afterPlan)];
+      const repeats = remaining?.filter(token => token === "IS" || token === "MIRIS").length;
+      const label = complete ? "復元完了" : repeats ? `崩れて見えても大丈夫 · あと${repeats}回の4手` :
+        remaining?.length ? "復元まであと少し" : remaining ? "このクエストの手順は完了" : "1手戻すと復元の手順を確認できるよ";
+      const total = Math.max(1,history.length+(remaining?.length ?? 1));
+      gauge.innerHTML = `<progress value="${complete ? total : remaining ? history.length : 0}" max="${total}" aria-label="復元"></progress><span>${label}</span>`;
+    }
+    for (const button of dock.querySelectorAll("button")) {
+      button.classList.toggle("is-hint", button.dataset.move === (hint ?? (quest.mechanic === "combo" && !draftMode ? comboSequence()[combo] : null)) &&
+        button.hasAttribute("data-move") || hint !== null && button.dataset.choice === String(hint));
+      button.setAttribute("aria-disabled", String(playing || status === "guard" || status === "complete"));
+    }
+    undo.setAttribute("aria-disabled", String(!history.length || playing || status === "complete"));
+    undo.classList.toggle("is-hint", status === "guard" || hint === "undo");
+    freePicker.classList.toggle("is-hint", Boolean(hint && hint !== "undo" && free && baseOf(hint) !== group));
+    peek.setAttribute("aria-pressed", String(view !== quest.camera.view));
+    next.setAttribute("aria-disabled", String(status !== "complete"));
+    next.textContent = free ? "もう一度 ↻" : quest.id === allQuests.at(-1).id ? "フリー挑戦 →" : "次へ →";
+  }
+
+  async function takeTurn(tap) {
+    if (playing || status === "complete" || status === "guard") return;
+    if (!free && !draftMode && quest.mechanic === "combo" && tap !== comboSequence()[combo]) {
+      setStatus("retry", "光っているボタンを押そう。");
+      return refresh();
+    }
+    if (free && clockStart === null) {
+      clockStart = performance.now();
+      requestAnimationFrame(updateClock);
+    }
+    const before = cube;
+    playing = true;
+    hint = null;
+    showGuide = false;
+    setStatus("ready");
+    refresh();
+    await orbit(quest.camera.view);
+    await replay(expand(tap));
+    if (aborted) return;
+    recordTap(tap,before);
+    if (quest.mechanic === "combo" && !draftMode) {
+      combo++;
+      if (combo === comboSequence().length) finish();
+      else if (combo % 4 === 0) setStatus("ready", `${combo/4}セット！ 次の4手へ。`);
+    } else {
+      broken = board.damage(cube);
+      if (broken.length) setStatus("guard", quest.copy.guardTriggered);
+      else if (board.keeps(cube)) finish();
+    }
+    playing = false;
+    draw();
+    refresh();
+    writeProgress();
+  }
+
+  async function rewind() {
+    if (!history.length || playing || status === "complete") return;
+    const item = history.pop();
+    const moves = expand(item.tap);
+    tokens.splice(tokens.length-moves.length);
+    playing = true;
+    broken = [];
+    hint = null;
+    setStatus("ready", "1手戻したよ。次の一手を試そう。");
+    refresh();
+    await orbit(quest.camera.view);
+    await replay(inverse(moves));
+    if (aborted) return;
+    cube = item.before;
+    combo = item.combo;
+    playing = false;
+    draw();
+    refresh();
+    writeProgress();
+  }
+
+  async function choose(index) {
+    if (playing || status === "complete") return;
+    const card = quest.choices[index];
+    const before = cube;
+    playing = true;
+    hint = null;
+    setStatus("ready", card.correct ? "動きを見てみよう。" : "どう動くか見てから、元に戻すよ。");
+    refresh();
+    await orbit(quest.camera.view);
+    await replay(card.moves);
+    if (aborted) return;
+    if (card.correct) {
+      tokens.push(...card.moves);
+      finish();
+    } else {
+      await animate(330, () => {});
+      await replay(inverse(card.moves));
+      if (aborted) return;
+      cube = before;
+      setStatus("retry", "盤面を戻したよ。別の作戦を試そう。");
+    }
+    playing = false;
+    draw();
+    refresh();
+    writeProgress();
+  }
+
+  function spot(event) {
+    if (playing || draftMode || quest.mechanic !== "spot" || status === "complete") return;
+    let target = event.target.closest("[data-sticker]");
+    if (!target) {
+      // Hit-test against the rendered shape. Sample outward rings so a gap
+      // goes to the nearest visible sticker rather than a hidden SVG path.
+      for (let radius = 3; radius <= 24 && !target; radius += 3) {
+        for (let spoke = 0; spoke < 24 && !target; spoke++) {
+          const angle = spoke*Math.PI/12;
+          const hit = document.elementFromPoint(event.clientX + Math.cos(angle)*radius, event.clientY + Math.sin(angle)*radius);
+          const candidate = hit?.closest("[data-sticker]");
+          if (candidate && diagram.contains(candidate)) target = candidate;
+        }
+      }
+    }
+    if (!target || !quest.targetStickers?.length) return;
+    const id = target.dataset.sticker;
+    if (quest.targetStickers.includes(id)) finish();
+    else {
+      const [position, face] = asSticker(quest.targetStickers[0]);
+      showGuide = true;
+      setStatus("retry", `${viewNames[face]}の${colors[cube.sticker(position,face)]}に注目しよう。`);
+    }
+    draw();
+    refresh();
+    writeProgress();
+  }
+
+  function showHint() {
+    if (playing || status === "complete" || draftMode) return;
+    showGuide = true;
+    if (status === "guard") hint = "undo";
+    else if (free) {
+      try { hint = solve(cube).history.flatMap(moveTokens)[0]; }
+      catch { hint = "undo"; }
+      if (hint && hint !== "undo") setStatus("ready", `次は ${moveLabel(hint)[0]} ${hint}。`);
+    } else if (quest.mechanic === "spot" && quest.targetStickers?.length) {
+      const [position, face] = asSticker(quest.targetStickers[0]);
+      setStatus("ready", `${viewNames[face]}で${colors[cube.sticker(position,face)]}を探そう。`);
+    } else if (quest.mechanic === "spot") {
+      return;
+    } else if (quest.mechanic === "choice") {
+      hint = quest.choices.findIndex(card => card.correct);
+      setStatus("ready", "光った作戦の動きを見てみよう。");
+    } else if (quest.mechanic === "combo") {
+      hint = comboSequence()[combo];
+      setStatus("ready", `次は ${moveLabel(hint)[0]} ${hint}。`);
+    } else {
+      // Try the live MirIS route first as a bound. The quest can be a partial
+      // goal, and only the dock graph can certify the shortest legal tap path.
+      let oracleLimit = 8;
+      try {
+        let state = cube;
+        const route = solve(cube).history.flatMap(moveTokens);
+        const taps = quest.macroMode === "unlocked" ? compress(route) : route;
+        for (let index = 0; index < taps.length && index < 8; index++) {
+          if (!quest.controls.includes(taps[index])) break;
+          state = state.apply(expand(taps[index]));
+          if (!board.allowed(state)) break;
+          if (board.keeps(state)) { oracleLimit = index+1; break; }
+        }
+      } catch { /* A partial quest can be outside the solver's lesson stage. */ }
+      hint = shortest(quest,board,cube,oracleLimit)?.[0] ?? "undo";
+      setStatus("ready", hint === "undo" ? "1手戻すと、クリアへの手順に戻れるよ。" : `次は ${moveLabel(hint)[0]} ${hint}。`);
+    }
+    draw();
+    refresh();
+  }
+
+  function closePanel() {
+    panel.hidden = true;
+  }
+
+  function openPanel(name) {
+    panel.hidden = false;
+    const close = control("close-panel","","閉じる ×",' class="mg-close"');
+    if (name === "tip") {
+      panel.innerHTML = `<section role="dialog" aria-label="コツ"><div class="mg-panel-head"><h2>コツ</h2>${close}</div><p>${ruby(quest.copy.tip)}</p></section>`;
+    } else if (name === "faces") {
+      panel.innerHTML = `<section role="dialog" aria-label="操作する面"><div class="mg-panel-head"><h2>操作する面</h2>${close}</div>
+        <div class="mg-face-list">${faces.map(face => control("free-group",face,`${labels[face]} <b>${face}</b>`,
+          ` class="${hint && baseOf(hint) === face ? "is-hint" : ""}"`)).join("")}</div></section>`;
+    } else {
+      const current = campaign.chapters.find(chapter => chapter.id === menuChapter) ?? campaign.chapters[0];
+      panel.innerHTML = `<section role="dialog" aria-label="メニュー"><div class="mg-panel-head"><h2>チャプター</h2>${close}</div>
+        <div class="mg-chapter-grid">${campaign.chapters.map(chapter => control("menu-chapter",chapter.id,chapter.id,
+          ` aria-label="${safe(chapter.title)}" aria-pressed="${chapter.id === current.id}"`)).join("")}</div>
+        <h3>${safe(current.title)}</h3>
+        <div class="mg-quest-list">${current.quests.map(item => control("quest-link",item.id,`${progress.completed.includes(item.id) ? "✓ " : ""}${safe(item.title)}`)).join("")}</div>
+        <nav class="mg-links" aria-label="その他のモード">
+          <a href="?free=1">フリー挑戦</a><a href="?lesson=1#watch/1">観戦</a><a href="?lesson=1#review">手もとでやる</a><a href="?lesson=1#sheets">手順カード</a>
+          <a href="?editor=1">シナリオ・スタジオ</a>
+        </nav></section>`;
+    }
+  }
+
+  function click(event) {
+    if (event.target.closest("[data-cube]")) return spot(event);
+    const button = event.target.closest("button");
+    if (!button || !strip.contains(button)) return;
+    const data = button.dataset;
+    if ("closePanel" in data) return closePanel();
+    if ("menuChapter" in data) { menuChapter = Number(data.menuChapter); return openPanel("menu"); }
+    if ("freeGroup" in data) {
+      group = data.freeGroup;
+      freePicker.textContent = `面を選ぶ · ${labels[group]}`;
+      updateControls();
+      refresh();
+      return closePanel();
+    }
+    if (playing) return;
+    if ("menu" in data && !preview) { menuChapter = quest.chapterId; return openPanel("menu"); }
+    if ("questLink" in data) {
+      if (free) { location.href = "./"; return; }
+      const item = allQuests.find(item => item.id === data.questLink);
+      return setQuest(item);
+    }
+    if ("tip" in data) return openPanel("tip");
+    if ("freePicker" in data) return openPanel("faces");
+    if ("hint" in data) return showHint();
+    if ("choice" in data) return choose(Number(data.choice));
+    if ("move" in data) return takeTurn(data.move);
+    if ("undo" in data) return rewind();
+    if ("next" in data && status === "complete") {
+      if (preview) return setQuest(quest);
+      if (free) { seed = undefined; return setQuest(quest); }
+      const nextQuest = allQuests[allQuests.indexOf(quest)+1];
+      if (nextQuest) return setQuest(nextQuest);
+      location.href = "?free=1";
+    }
+    if ("peek" in data) {
+      const choices = [...quest.camera.peekViews.filter(item => item !== quest.camera.view), quest.camera.view];
+      const to = choices[(choices.indexOf(view)+1) % choices.length];
+      playing = true;
+      refresh();
+      void orbit(to).then(() => { playing = false; if (!aborted) refresh(); });
+    }
+  }
+
+  function previewChange(event) {
+    const {quest: selected, sandbox, heatmap: showHeatmap} = event.detail;
+    heatmap = showHeatmap;
+    if (selected) setQuest(selected, false, sandbox);
+    else { draw(); refresh(); }
+  }
+
+  shell();
+  if (free) {
+    const param = new URLSearchParams(location.search).get("seed");
+    seed = param !== null && /^\d+$/.test(param) && Number(param) <= 0xffffffff ? Number(param) : undefined;
+    setQuest({
+      id:"free", chapterId:0, title:"全面完成チャレンジ", mechanic:"mission", controls:[], macroMode:"locked",
+      setup:{inverseMoves:[]}, goal:{id:"final-corners",params:{}}, guard:{id:"none",reassuranceGauge:false},
+      camera:{view:defaultView,peekViews:["back","bottom"],showWorkSlot:false,showFocus:false,destinationCueMode:"never"},
+      copy:{prompt:"面を選び、タップだけで6面をそろえよう。",tip:"面を選んでから、時計回り・反時計回り・半回転のボタンを使います。最初の回転から時間を計ります。"},
+    });
+  } else setQuest(allQuests.find(item => item.id === progress.current) ?? allQuests[0], !preview);
+  root.addEventListener("click", click);
+  if (preview) {
+    window.addEventListener("miris-preview",previewChange);
+    window.mirisCapture = () => playing ? null : inverse([...board.setupMoves,...tokens]);
+    strip.querySelector("[data-menu]").hidden = true;
+  }
+  return () => {
+    aborted = true;
+    cancelAnimationFrame(frame);
+    root.removeEventListener("click",click);
+    window.removeEventListener("miris-preview",previewChange);
+    if (preview) delete window.mirisCapture;
+  };
+}

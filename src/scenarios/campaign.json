@@ -1,0 +1,1743 @@
+{
+  "version": 1,
+  "chapters": [
+    {
+      "id": 0,
+      "title": "左右の4手",
+      "quests": [
+        {
+          "id": "spot-edge",
+          "chapterId": 0,
+          "title": "2色のピース",
+          "mechanic": "spot",
+          "setup": {
+            "inverseMoves": [
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [],
+          "macroMode": "locked",
+          "goal": {
+            "id": "sticker",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "黄色センターの手前にあるエッジをタップ。",
+            "tip": "エッジはシールが2枚のピース。上面の手前を探そう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "targetStickers": [
+            "UF:U"
+          ]
+        },
+        {
+          "id": "spot-back",
+          "chapterId": 0,
+          "title": "奥のセンター",
+          "mechanic": "spot",
+          "setup": {
+            "inverseMoves": [
+              "x2",
+              "U"
+            ]
+          },
+          "camera": {
+            "view": "back",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [],
+          "macroMode": "locked",
+          "goal": {
+            "id": "sticker",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "背面の真ん中をタップ。",
+            "tip": "センターはシールが1枚のピース。下ののぞき見ボタンで視点を変えられるよ。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "targetStickers": [
+            "B:B"
+          ]
+        },
+        {
+          "id": "combo-right",
+          "chapterId": 0,
+          "title": "右の4手",
+          "mechanic": "combo",
+          "setup": {
+            "inverseMoves": [
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "R",
+            "U'",
+            "R'"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "combo",
+            "params": {
+              "macro": "IS",
+              "repeats": 6
+            }
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "光るボタンを順番にタップ。4手を6セット続けよう。",
+            "tip": "右の4手「U → R → U' → R'」。最後の1手まで押すと1セット。6セットで盤面が元に戻る。",
+            "success": "6セット達成！ 最初の盤面に戻ったよ。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "combo-left",
+          "chapterId": 0,
+          "title": "左の4手",
+          "mechanic": "combo",
+          "setup": {
+            "inverseMoves": [
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U'",
+            "L'",
+            "U",
+            "L"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "combo",
+            "params": {
+              "macro": "MIRIS",
+              "repeats": 6
+            }
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "光るボタンを順番にタップ。4手を6セット続けよう。",
+            "tip": "左の4手「U' → L' → U → L」。最後の1手まで押すと1セット。6セットで盤面が元に戻る。",
+            "success": "6セット達成！ 最初の盤面に戻ったよ。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "title": "デイジー",
+      "quests": [
+        {
+          "id": "spot-petal",
+          "chapterId": 1,
+          "title": "花びらを探そう",
+          "mechanic": "spot",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "daisy",
+              "rule": "lift-with-space",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": true
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [],
+          "macroMode": "locked",
+          "goal": {
+            "id": "sticker",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "黄色センターの横にある白い花びらをタップ。",
+            "tip": "黄色センターの周りで白が上を向いているエッジが花びら。角の白は数えない。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "targetStickers": [
+            "UB:U"
+          ]
+        },
+        {
+          "id": "petal-space",
+          "chapterId": 1,
+          "title": "花びらの場所を空ける",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "daisy",
+              "rule": "lift-with-space",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": true
+            }
+          },
+          "camera": {
+            "view": "back",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "B",
+            "R"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "petals",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "上段の花びらをよけて、白いエッジを上げよう。",
+            "tip": "花びらを置きたい場所が埋まっていたら、上段を回して空ける。背面から白エッジの向きも見てみよう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "petal-lower",
+          "chapterId": 1,
+          "title": "下段の白を救出",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "daisy",
+              "rule": "raise-from-bottom",
+              "occurrence": 0,
+              "count": 2,
+              "yOffset": 0,
+              "randomColor": true
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": true,
+            "destinationCueMode": "hint",
+            "destinationSticker": "UF:U"
+          },
+          "controls": [
+            "F",
+            "R"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "petals",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "下段の白いエッジを、中段を経由して上げよう。",
+            "tip": "側面を回して下段から中段へ。白が上を向く方向へ、もう一度回そう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "petal-flipped",
+          "chapterId": 1,
+          "title": "横を向く白を直す",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 4,
+              "step": "daisy",
+              "rule": "lower-flipped-top",
+              "occurrence": 0,
+              "count": 2,
+              "yOffset": 0,
+              "randomColor": true
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "F",
+            "U'",
+            "R",
+            "B"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "petals",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "横を向いた白いエッジを中段へ出し、上を向けよう。",
+            "tip": "上段にあっても白が横向きなら花びらではない。いったん中段に出し、上向きに入れ直す。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "petal-last",
+          "chapterId": 1,
+          "title": "デイジー完成",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "daisy",
+              "rule": "raise-from-bottom",
+              "occurrence": 1,
+              "count": 2,
+              "yOffset": 0,
+              "randomColor": true
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U2",
+            "R",
+            "F"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "daisy",
+            "params": {}
+          },
+          "guard": {
+            "id": "petals",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "最後の白いエッジを上げて、花びらを4枚にしよう。",
+            "tip": "花びらを上段だけでよけてから、白いエッジを持ち上げよう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "白十字",
+      "quests": [
+        {
+          "id": "cross-first",
+          "chapterId": 2,
+          "title": "花びらを下ろす",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "white-cross",
+              "rule": "match-and-drop",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "hint",
+            "destinationSticker": "DF:D"
+          },
+          "controls": [
+            "F2",
+            "U",
+            "B"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "横の色が合った花びらを、白センターの横へ下ろそう。",
+            "tip": "側面の色が合っていたら、その面を半回転。のぞき見で底の白十字を確かめよう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "cross-choice",
+          "chapterId": 2,
+          "title": "色をそろえる操作",
+          "mechanic": "choice",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "white-cross",
+              "rule": "match-and-drop",
+              "occurrence": 1,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [],
+          "macroMode": "locked",
+          "goal": {
+            "id": "choice",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "花びらの横の色にセンターを合わせるには？",
+            "tip": "黄色センターと花びらをその場に保ち、中段と下段を一緒に回すよ。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "choices": [
+            {
+              "label": "上段だけ回す",
+              "correct": false,
+              "moves": [
+                "U"
+              ]
+            },
+            {
+              "label": "下2段を回す",
+              "correct": true,
+              "moves": [
+                "Dw'"
+              ]
+            },
+            {
+              "label": "先に右を半回転",
+              "correct": false,
+              "moves": [
+                "R2"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cross-last",
+          "chapterId": 2,
+          "title": "白十字完成",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "white-cross",
+              "rule": "match-and-drop",
+              "occurrence": 1,
+              "count": 3,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "Dw'",
+            "R2",
+            "B2",
+            "L2",
+            "R"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "white-cross",
+            "params": {}
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "色を合わせてから、残りの花びらを下ろそう。",
+            "tip": "上段を保つ下2段の回転でセンターを合わせ、側面の半回転で白を下ろす。側面も4色そろえよう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "3つのスロット",
+      "quests": [
+        {
+          "id": "slot-extract",
+          "chapterId": 3,
+          "title": "エッジを取り出す",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-slots",
+              "rule": "extract-edge",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y",
+            "IS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "必要なエッジを、右の4手で上段に出そう。",
+            "tip": "取り出す位置を右手前へ。白十字や、完成済みの場所は保とう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "slot-free-corner",
+          "chapterId": 3,
+          "title": "白い角を取り出す",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 0,
+              "step": "three-slots",
+              "rule": "extract-corner",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y'",
+            "IS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "下段にある白い角を、右の4手で上段へ出そう。",
+            "tip": "目的の角が入っている場所を右手前に持ち替える。上段に出してから入れ先の色を見よう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "slot-corner",
+          "chapterId": 3,
+          "title": "白い角を入れる",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-slots",
+              "rule": "insert-corner-right",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y'",
+            "IS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "白い角を入れ先に合わせ、右の4手で入れよう。",
+            "tip": "白を手前に向けて入れ先が右に来たら、右の4手を使う。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "slot-corner-left",
+          "chapterId": 3,
+          "title": "左に白い角を入れる",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 0,
+              "step": "three-slots",
+              "rule": "insert-corner-left",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "left",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y2",
+            "MIRIS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "白を手前に向け、左の4手で角を入れよう。",
+            "tip": "入れ先が右なら右の4手、左なら左の4手。白だけでなく側面2色を確認しよう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "slot-pair",
+          "chapterId": 3,
+          "title": "ペアを作る",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-slots",
+              "rule": "pair-left",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U2",
+            "y",
+            "MIRIS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "エッジをセンターに合わせ、白い角とペアにしよう。",
+            "tip": "入れ先が左なら左の4手。角が上段に出てエッジと隣り合う。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "slot-insert",
+          "chapterId": 3,
+          "title": "ペアを差し込む",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-slots",
+              "rule": "insert-pair-right",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": true,
+            "destinationCueMode": "hint",
+            "destinationSticker": "DFR:F"
+          },
+          "controls": [
+            "y'",
+            "IS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "そろったペアを右手前のスロットに入れよう。",
+            "tip": "上段のペアを行き先の上へ。白が手前で入れ先が右なら、右の4手で入る。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "slot-up",
+          "chapterId": 3,
+          "title": "白が上向きの角",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-slots",
+              "rule": "insert-corner-up",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U2",
+            "y",
+            "IS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "白が上を向く角を、右の4手を3回使って入れよう。",
+            "tip": "入れ先の真上に合わせて右手前へ。4手を1セットずつ繰り返そう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "slot-three",
+          "chapterId": 3,
+          "title": "3つ目のスロット",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-slots",
+              "rule": "insert-pair-right",
+              "occurrence": 1,
+              "count": 2,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y'",
+            "IS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "three-slots",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "最後のペアを入れ、作業用の1か所を残そう。",
+            "tip": "白十字とペア3組をそろえたら、残り1か所を黄色エッジの出し入れに使う。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "黄色十字",
+      "quests": [
+        {
+          "id": "yellow-feed",
+          "chapterId": 4,
+          "title": "黄色を上へ出す",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "yellow-cross",
+              "rule": "feed-left",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "left",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y2",
+            "MIRIS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "作業用スロットの黄色を、左の4手で上げよう。",
+            "tip": "黄色を手前に向けて入れ先が左なら左の4手を使う。作業用以外のスロットを守ろう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "yellow-receive",
+          "chapterId": 4,
+          "title": "黄色でないエッジを交換",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "yellow-cross",
+              "rule": "feed-non-yellow",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y'",
+            "IS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "作業用スロットのエッジを、上段のエッジと交換しよう。",
+            "tip": "上段の未完成エッジと入れ替えると、黄色の向きを直せるエッジが手前に来る。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "yellow-last",
+          "chapterId": 4,
+          "title": "黄色十字完成",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "yellow-cross",
+              "rule": "feed-left",
+              "occurrence": 1,
+              "count": 2,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y",
+            "MIRIS",
+            "y'",
+            "U",
+            "IS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "yellow-cross",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "上向きの黄色をよけて、残りを上げよう。",
+            "tip": "上段だけで黄色を退避。手前から見て左右に合う4手を使う。側面の色合わせは次の章。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "黄色十字の色合わせ",
+      "quests": [
+        {
+          "id": "align-choice",
+          "chapterId": 5,
+          "title": "隣り合う2枚",
+          "mechanic": "choice",
+          "setup": {
+            "history": {
+              "seed": 0,
+              "step": "yellow-alignment",
+              "rule": "exchange-adjacent",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [],
+          "macroMode": "locked",
+          "goal": {
+            "id": "choice",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "横の色が合う2枚が隣り合う。交換には何を使う？",
+            "tip": "合う2枚を上段の左と奥へ。右の4手の間に上段を1回回すよ。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "choices": [
+            {
+              "label": "右の4手を1回",
+              "correct": false,
+              "moves": [
+                "U",
+                "R",
+                "U'",
+                "R'"
+              ]
+            },
+            {
+              "label": "上段を半回転",
+              "correct": false,
+              "moves": [
+                "U2"
+              ]
+            },
+            {
+              "label": "右4手・上・右4手",
+              "correct": true,
+              "moves": [
+                "U2",
+                "U",
+                "R",
+                "U'",
+                "R'",
+                "U",
+                "U",
+                "R",
+                "U'",
+                "R'"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "align-opposite",
+          "chapterId": 5,
+          "title": "向かい合う2枚を交換",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 3,
+              "step": "yellow-alignment",
+              "rule": "exchange-opposite",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "IS",
+            "U",
+            "F",
+            "U'"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "合う2枚が対向。右の4手、上段、右の4手で交換。",
+            "tip": "この局面では合う2枚を移動せずに交換する。交換後に隣り合う2枚を探す。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "align-place",
+          "chapterId": 5,
+          "title": "4色をセンターに合わせる",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 0,
+              "step": "yellow-alignment",
+              "rule": "exchange-adjacent",
+              "occurrence": 0,
+              "count": 2,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U2",
+            "IS",
+            "U",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "yellow-alignment",
+            "params": {}
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "エッジを交換し、黄色十字の横4色をそろえよう。",
+            "tip": "合った2枚を上段の左と奥に合わせる。右の4手、上段、右の4手で交換し、最後に上段で色を合わせる。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "さらに3つのコーナー",
+      "quests": [
+        {
+          "id": "corners-white-up",
+          "chapterId": 6,
+          "title": "作業位置を決める",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-more-corners",
+              "rule": "white-up",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "x2",
+            "y",
+            "U"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "白を上にして、未完成の角を右手前に置こう。",
+            "tip": "ここからは持ち方を保つ。角の位置合わせには下段を使う。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "corners-fetch",
+          "chapterId": 6,
+          "title": "黄色の角を取り出す",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 3,
+              "step": "three-more-corners",
+              "rule": "fetch-yellow",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "D'",
+            "IS",
+            "D"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "下段の未完成の角を右手前下に合わせて取り出そう。",
+            "tip": "下段を合わせて右の4手。黄色付きの角が右手前上に来たら、側面の2色で行き先を探す。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "corners-place",
+          "chapterId": 6,
+          "title": "黄色の角を入れる",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-more-corners",
+              "rule": "place-yellow-3",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "hint",
+            "destinationSticker": "DFR:F"
+          },
+          "controls": [
+            "IS",
+            "D"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "右の4手を繰り返し、黄色の角を右手前下に入れよう。",
+            "tip": "上段や右面が崩れて見えるのは途中の状態。この局面では右の4手を3回使う。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "corners-restore",
+          "chapterId": 6,
+          "title": "角とエッジを復元",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-more-corners",
+              "rule": "restore-top",
+              "occurrence": 0,
+              "count": 2,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "D2",
+            "IS",
+            "D",
+            "D'"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "three-more-corners",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "右の4手で復元し、下段の側面色を合わせよう。",
+            "tip": "最後の角を右手前下へ。上段とエッジが戻ったら下段だけで色を合わせる。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "最後の2コーナー",
+      "quests": [
+        {
+          "id": "final-same-face",
+          "chapterId": 7,
+          "title": "未完成の角を下へ",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 2,
+              "step": "final-corners",
+              "rule": "corners-down",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "z",
+            "z'"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "未完成の2つの角がある面を、下に向けよう。",
+            "tip": "2つの角を同じ面に見つけたら、その面が下になるよう全体を持ち替える。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "final-same-twist",
+          "chapterId": 7,
+          "title": "同じ面の2つの角を直す",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 2,
+              "step": "final-corners",
+              "rule": "twist-2",
+              "occurrence": 0,
+              "count": 3,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "IS",
+            "D2",
+            "D"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "final-corners",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "右手前下で角を2つ直し、下段の横の色を戻そう。",
+            "tip": "向きが直るまでは右の4手を1セットずつ。次の角も右手前下に置き、最後に下段の位置を戻す。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "final-diagonal",
+          "chapterId": 7,
+          "title": "対角の準備",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "final-corners",
+              "rule": "diagonal-setup",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "F2",
+            "R2"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "対角にある2つの角を、同じ下面に移そう。",
+            "tip": "片方だけを含む面を半回転。この面のセンター色を、最後に戻すため覚えておく。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "final-twist-first",
+          "chapterId": 7,
+          "title": "1つ目の向きを直す",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "final-corners",
+              "rule": "twist-4",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "D",
+            "IS",
+            "D'"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "state",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "右手前下に角を合わせ、右の4手で向きを直そう。",
+            "tip": "角が正しい向きになるまで右の4手を最後までタップ。上が崩れてもそのまま続けよう。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        },
+        {
+          "id": "final-finish",
+          "chapterId": 7,
+          "title": "6面を完成させる",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "final-corners",
+              "rule": "twist-2",
+              "occurrence": 0,
+              "count": 3,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "D",
+            "IS",
+            "D2",
+            "F2",
+            "D'"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "final-corners",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "2つ目の角を直し、下段と準備の半回転を戻そう。",
+            "tip": "角を右手前下で直すと上も戻る。下段を合わせ、準備で回したセンター色の面を半回転して完成。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          }
+        }
+      ]
+    }
+  ]
+}
