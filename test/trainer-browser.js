@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { course, guides, practice, observation, observationScene } from "../src/trainer/fixtures.js";
 
+import { runWatchAudit } from "./watch-ux-audit.js";
 import { repetitionFrames } from "../src/trainer/player.js";
 
-const [site = "http://127.0.0.1:4173/", debug = "http://127.0.0.1:9333", output = "/tmp/miris-browser-test"] = process.argv.slice(2);
+const [site = "http://127.0.0.1:4173/", debug = "http://127.0.0.1:9333", output = "/tmp/miris-browser-test"] = process.argv.slice(2).filter(argument => !argument.startsWith("--"));
 await mkdir(output, { recursive: true });
 const targets = await fetch(new URL("/json/list", debug)).then(response => response.json());
 const tab = targets.find(target => target.type === "page");
@@ -128,7 +129,7 @@ async function advanceTo(target) {
   }`);
 }
 
-try {
+async function run() {
   await command("Page.enable");
   await command("Runtime.enable");
   await command("Page.addScriptToEvaluateOnNewDocument", { source: `
@@ -137,6 +138,10 @@ try {
       return type.includes("webgl") ? null : originalContext.call(this, type, ...parameters);
     };
   ` });
+  if (process.argv.includes("--audit")) {
+    await runWatchAudit({ command, evalPage, site, until, size, output, strict: process.argv.includes("--strict") });
+    return;
+  }
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: output, eventsEnabled: true });
   await size(1440, 1000, false);
@@ -675,6 +680,10 @@ try {
   const exceptions = page.events.filter(message => message.method === "Runtime.exceptionThrown");
   assert.deepEqual(exceptions, [], "ブラウザの実行時例外");
   console.log("Chromium: 320/390/768/1024/1440px、観戦と工程移動、全教材例、タッチ、再開、完了、PNG 8件、PDF、WebGL無効で成功");
+}
+
+try {
+  await run();
 } finally {
   page.close();
   cdp.close();

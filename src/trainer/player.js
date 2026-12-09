@@ -86,6 +86,17 @@ export function playerMarkup(example, saved) {
   const n = example.moves.length;
   const hasSlotView = example.workSlot || example.movie;
   const useView = saved?.cameraOverride ?? (hasSlotView ? "slot" : saved?.camera ?? example.view ?? "front");
+  const detail = `<div class="move-detail"><div data-instruction aria-live="polite"></div>${example.movie ? '<strong data-arrival-caption role="status"></strong>' : '<div class="move-badge" data-notation></div>'}</div>`;
+  const controls = `<div class="player-actions">
+        <button type="button" class="square" data-action="back" aria-label="1手戻る" title="1手戻る">${icon("skipBack")}</button>
+        <button type="button" class="play-button" data-action="play">${icon("play")}<span>${example.movie ? ruby("この動きを見る") : "再生"}</span></button>
+        <button type="button" class="square" data-action="forward" aria-label="1手進む" title="1手進む">${icon("skipNext")}</button>
+        <button type="button" class="square" data-action="reset" aria-label="最初に戻る" title="最初に戻る">${icon("reset")}</button>
+      </div>
+      <div class="player-options">
+        <span data-count></span>
+        ${example.movie ? "" : `<button class="quiet" type="button" data-action="loop" aria-pressed="${Boolean(saved?.loop)}">${icon("repeat")}<span>繰り返す</span></button>`}
+      </div>`;
   return `<article class="player panel ${example.movie ? "movie-player" : example.workSlot ? "slot-player" : ""}" aria-label="キューブの操作見本">
     ${example.movie ? '<div class="watch-goal" data-watch-goal aria-live="polite"></div>' : ""}
     <div class="cube-stage">
@@ -98,21 +109,13 @@ export function playerMarkup(example, saved) {
       </div>
       ${example.movie ? '<div class="watch-motion" data-watch-motion></div>' : ""}
       <div class="cube-art" data-diagram></div>
-      ${example.movie ? '<span class="watch-angle" data-watch-angle hidden>下から見た図</span><div class="watch-aux" data-watch-aux hidden></div><div class="watch-alignment" data-watch-alignment hidden></div>' : ""}
+      ${example.movie ? '<span class="watch-angle" data-watch-angle hidden>下から見た図</span>' : ""}
       <div class="cube-legend"><span data-slot-legend hidden><i class="legend-work"></i>${ruby(example.slotLabel ?? "作業用スロット")}</span></div>
     </div>
     ${n ? `<div class="player-body">
-      <div class="move-detail"><div data-instruction aria-live="polite"></div>${example.movie ? '<strong data-arrival-caption role="status"></strong>' : '<div class="move-badge" data-notation></div>'}</div>
-      <div class="player-actions">
-        <button type="button" class="square" data-action="back" aria-label="1手戻る" title="1手戻る">${icon("skipBack")}</button>
-        <button type="button" class="play-button" data-action="play">${icon("play")}<span>${example.movie ? ruby("この動きを見る") : "再生"}</span></button>
-        <button type="button" class="square" data-action="forward" aria-label="1手進む" title="1手進む">${icon("skipNext")}</button>
-        <button type="button" class="square" data-action="reset" aria-label="最初に戻る" title="最初に戻る">${icon("reset")}</button>
-      </div>
-      <div class="player-options">
-        <span data-count></span>
-        ${example.movie ? "" : `<button class="quiet" type="button" data-action="loop" aria-pressed="${Boolean(saved?.loop)}">${icon("repeat")}<span>繰り返す</span></button>`}
-      </div>
+      ${example.movie ? `${controls}${detail}
+        <div class="watch-aux" data-watch-aux hidden></div>
+        <div class="watch-alignment" data-watch-alignment hidden></div>` : `${detail}${controls}`}
     </div>` : ""}
   </article>`;
 }
@@ -299,7 +302,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       (startsPairSequence(index) ? scene.pairCorner : index === start ? scene?.pairAlignment : undefined) : undefined;
     const destination = pairDestination ?? cornerDestination ?? (cleared && scene.destination ? detour.finish :
       previewing && !waitingForDestination && !detour ? scene?.destination : undefined);
-    const previewDestination = pairDestination || (cornerDestination && !previewing) ? undefined :
+    const shownObstruction = blocked && playing && !destination;
+    const previewDestination = pairDestination || shownObstruction || (cornerDestination && !previewing) ? undefined :
       waitingForDestination ? "source" :
       destination || blocked ? (destinationView || clearing || cleared ? "destination" : "together") : undefined;
     const insertingCorner = cornerLesson && hands && shot.rule.startsWith("place-yellow-");

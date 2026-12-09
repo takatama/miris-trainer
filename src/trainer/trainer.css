@@ -347,12 +347,13 @@ main:focus { outline: 0; }
 }
 
 .watch-angle { position: absolute; top: 13px; left: 12px; color: var(--muted); font-size: 11px; }
-.watch-aux { width: 100%; display: flex; justify-content: center; gap: 5px; margin: -10px 0 12px; }
+.watch-aux { width: 100%; display: flex; justify-content: center; gap: 5px; margin: 10px 0; }
 .watch-aux[hidden] { display: none; }
 .watch-aux figure { width: min(30%, 126px); }
 .watch-aux svg { width: 100%; display: block; }
 .watch-grid .cube-art { width: min(100%, 420px); }
 .watch-grid .movie-player .cube-stage { padding-top: 36px; }
+.movie-player .player-actions { padding-top: 0; }
 .movie-player .move-detail { position: relative; align-items: center; min-height: 62px; font-size: 14px; line-height: 1.6; font-weight: 670; }
 /* Reserve the instruction and auxiliary diagram space during the arrival hold. */
 .movie-player[data-arrived] :is([data-instruction], .watch-aux) { visibility: hidden; }
@@ -438,9 +439,8 @@ rt { font-size: .57em; font-weight: 500; }
 .movie-player .watch-angle { top: 38px; }
 .watch-alignment {
   width: min(100% - 22px, 390px); text-align: center; font-size: 12px; line-height: 1.4;
-  color: #173d33; margin: 2px auto 8px;
+  color: #173d33; margin: 8px auto;
 }
-.watch-alignment:has(table) { margin-bottom: 18px; }
 .watch-alignment table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .watch-alignment caption { font-size: 11px; padding-bottom: 3px; }
 .watch-alignment th, .watch-alignment td { padding: 3px 1px; white-space: nowrap; }

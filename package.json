@@ -14,7 +14,8 @@
     "test": "node test/miris.test.js && node test/trainer.test.js",
     "verify:miris": "node scripts/verify-miris.js",
     "build": "vite build",
-    "test:browser": "node test/trainer-browser.js"
+    "test:browser": "node test/trainer-browser.js",
+    "test:watch-ux": "node test/trainer-browser.js --audit"
   },
   "devDependencies": {
     "vite": "^8.0.14"
