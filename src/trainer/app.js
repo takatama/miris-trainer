@@ -4,7 +4,7 @@ import { cubeSvg, slotView } from "./diagram.js";
 import { connectPlayer, playerMarkup } from "./player.js";
 import { icon } from "./ui.js";
 import { sheetPage, connectSheet } from "./sheets.js";
-import { ruby } from "./reading.js";
+import { uiRuby as ruby, setReadingMode } from "./reading.js";
 import { DISCUSSION, originalLink, originalUrl } from "./sources.js";
 
 const root = document.querySelector("#trainer");
@@ -13,6 +13,7 @@ function load() {
   try { return JSON.parse(localStorage.getItem(key)) ?? {}; } catch { return {}; }
 }
 const progress = { players: {}, done: [], ...load() };
+setReadingMode(progress.readingMode);
 function save() {
   try { localStorage.setItem(key, JSON.stringify(progress)); } catch { /* The lesson also works without storage. */ }
 }
@@ -65,6 +66,11 @@ function playbackSettings() {
     <label class="settings-speed">${ruby("再生速度")}<select data-speed>
       ${[...speeds].map(([value, label]) =>
         `<option value="${value}" ${value === playbackSpeed() ? "selected" : ""}>${label}（${value}×）</option>`).join("")}
+    </select></label>
+    <label class="settings-speed">ふりがな<select data-reading-mode>
+      <option value="all">すべての語</option>
+      <option value="first" ${progress.readingMode === "first" ? "selected" : ""}>同じ文章の最初だけ</option>
+      <option value="off" ${progress.readingMode === "off" ? "selected" : ""}>非表示</option>
     </select></label>
     <form method="dialog"><button type="submit" class="primary-button" data-close-settings>${ruby("閉じる")}</button></form>
   </dialog>`;
@@ -420,6 +426,14 @@ root.addEventListener("click", event => {
   }
 });
 root.addEventListener("change", event => {
+  if (event.target.matches("[data-reading-mode]")) {
+    progress.readingMode = event.target.value;
+    setReadingMode(progress.readingMode);
+    save();
+    render();
+    root.querySelector("[data-settings]").showModal();
+    root.querySelector("[data-reading-mode]").focus();
+  }
   if (event.target.matches("[data-speed]")) {
     progress.playbackSpeed = Number(event.target.value);
     save();
@@ -429,4 +443,5 @@ root.addEventListener("change", event => {
 window.addEventListener("hashchange", () => {
   if (location.hash !== "#lesson-content") render();
 });
-render();
+// Paint the initial status before preparing the requested lesson.
+requestAnimationFrame(() => setTimeout(render, 0));

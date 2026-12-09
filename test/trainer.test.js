@@ -379,3 +379,14 @@ test("ルビは長い語を優先し、原典リンクを工程と左右の手�
   assert.equal(originalUrl("is"), "https://cube.rider.biz/#is");
   assert.equal(originalUrl("miris"), "https://cube.rider.biz/#miris");
 });
+
+test("ルビは送り仮名・初出・非表示の指定を尊重する", () => {
+  assert.equal(ruby("移動 選択 周囲 残念 閉会"), "移動 選択 周囲 残念 閉会");
+  for (const word of ["囲んだ", "移す", "選び", "閉じる", "残り"]) {
+    assert.match(ruby(word), /<ruby>/);
+  }
+  assert.equal(ruby("上段と上段 & <白>", { firstOnly: true }),
+    "<ruby>上段<rt>じょうだん</rt></ruby>と上段 &amp; &lt;<ruby>白<rt>しろ</rt></ruby>&gt;");
+  assert.equal(ruby("3回回す", { firstOnly: true }), ruby("3回回す"));
+  assert.equal(ruby("上段 & <白>", { enabled: false }), "上段 &amp; &lt;白&gt;");
+});

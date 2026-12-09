@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Cube, CORNERS, EDGES, FACES, IS, MIRIS, inverse, operation } from "../src/engine/cube.js";
 import { STEPS, finalCornersDone, slotAt, workSlots } from "../src/engine/conditions.js";
+import { evaluateMoves, nextHint } from "../src/engine/evaluator.js";
 import { scramble } from "../src/engine/scramble.js";
 import { solve, solveScramble } from "../src/engine/solver.js";
 
@@ -157,6 +158,8 @@ test("保存済みの失敗を再生する", () => {
 });
 
 test("シードから合法なスクランブルを再現できる", () => {
+  const random = scramble();
+  assert.deepEqual(scramble({ seed: random.seed }), random);
   const generated = scramble({ seed: 42, length: 15 });
   assert.deepEqual(generated, scramble({ seed: 42, length: 15 }));
   assert.equal(generated.moves.length, 15);
@@ -178,4 +181,65 @@ test("異なる面を組み合わせた0～2手のスクランブル289件を揃
     const { cube } = solveScramble(moves, { record: false });
     assert.ok(finalCornersDone(cube), moves.join(" "));
   }
+});
+
+test("盤面評価は持ち替えを許し、失った花びら・白エッジ・保護スロットを識別する", () => {
+  const initial = solved.apply("x2 F2 R2 B2 L2");
+  const key = initial.key;
+  assert.equal(evaluateMoves(initial, "daisy", null, []).completed, true);
+  assert.deepEqual(evaluateMoves(initial, "daisy", null, "x").brokenInvariants, []);
+  assert.deepEqual(evaluateMoves(initial, "daisy", null, "F").brokenInvariants, ["daisy-petals"]);
+  assert.equal(initial.key, key);
+  const cube = solved.turn("x2");
+  const slot = workSlots(cube)[0];
+  const { brokenInvariants, hint } = evaluateMoves(cube, "yellow-cross", slot.id, "F");
+  assert.ok(brokenInvariants.includes(`white-cross:${cube.piece("DF")}`));
+  assert.ok(brokenInvariants.includes("yellow-cross-petals"));
+  assert.ok(brokenInvariants.some(id => id.startsWith("slot:")));
+  assert.ok(!brokenInvariants.includes(`slot:${slot.id}`));
+  assert.ok(hint.operations.length);
+  assert.equal(evaluateMoves(cube, "final-corners", null, "x").hint, null);
+  assert.throws(() => nextHint(cube, "unknown"), RangeError);
+  assert.throws(() => evaluateMoves(cube, "daisy", null, "Q"), RangeError);
+});
+
+test("各工程で現在の盤面からヒントを選び直して終了条件まで進める", () => {
+  for (const seed of [0, 1, 2]) {
+    let cube = solved.apply(scramble({ seed }).moves);
+    const { stages, history } = solve(cube);
+    let index = 0;
+    for (const [i, stage] of stages.entries()) {
+      while (index < stage.from) cube = cube.apply(history[index++].operations.map(move => move.token));
+      const seen = new Set();
+      let current = cube;
+      while (!STEPS[i].end(current, stage.workSlot)) {
+        assert.ok(!seen.has(current.key) && seen.size < 80, stage.step);
+        seen.add(current.key);
+        const hint = nextHint(current, stage.step, stage.workSlot);
+        assert.equal(hint.step, stage.step);
+        assert.ok(hint.rule && hint.reason && Array.isArray(hint.focus));
+        const moves = hint.operations.map(move => move.token);
+        const result = evaluateMoves(current, stage.step, stage.workSlot, moves);
+        assert.equal(result.cube.key, current.apply(moves).key);
+        assert.deepEqual(result.brokenInvariants, []);
+        assert.equal(result.completed, STEPS[i].end(result.cube, stage.workSlot));
+        current = result.cube;
+      }
+      assert.equal(nextHint(current, stage.step, stage.workSlot), null);
+      while (index < stage.to) cube = cube.apply(history[index++].operations.map(move => move.token));
+    }
+  }
+});
+
+test("終盤の手順を外れた盤面にも復旧のヒントを返す", () => {
+  let cube = solved.apply(scramble({ seed: 0 }).moves);
+  const { history } = solve(cube);
+  const decision = history.find(action => action.step === "three-more-corners" && action.rule === "place-yellow-3");
+  for (const action of history.slice(0, history.indexOf(decision))) {
+    cube = cube.apply(action.operations.map(move => move.token));
+  }
+  const result = evaluateMoves(cube, decision.step, decision.workSlot, "U'");
+  assert.equal(result.completed, false);
+  assert.deepEqual(result.brokenInvariants, ["three-more-corners:restoration"]);
+  assert.ok(result.hint.operations.length);
 });

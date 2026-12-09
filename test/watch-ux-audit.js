@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { observation, observationCount, observationScene } from "../src/trainer/fixtures.js";
 
-// Installed before the app so each turn can be sampled deterministically.
+// Install after initial paint so playback can be sampled deterministically.
 export function installWatchAudit() {
   let now = 1000;
   let handle = 0;
@@ -149,7 +149,6 @@ export function installWatchAudit() {
 }
 
 export async function runWatchAudit({ command, evalPage, site, until, size, output, strict }) {
-  await command("Page.addScriptToEvaluateOnNewDocument", { source: `(${installWatchAudit})()` });
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   const coverage = [];
   const findings = [];
@@ -159,8 +158,9 @@ export async function runWatchAudit({ command, evalPage, site, until, size, outp
     for (let sample = 0; sample < samples; sample++) {
       const url = new URL(`ja/?ux-audit=${width}-${sample + 1}#watch/${sample + 1}`, site);
       await command("Page.navigate", { url: url.href });
-      await until(async () => await evalPage(`typeof auditWatch === "function" && location.href === ${JSON.stringify(url.href)} &&
+      await until(async () => await evalPage(`location.href === ${JSON.stringify(url.href)} &&
         !!document.querySelector(".movie-player [data-diagram] svg")`), "観戦監査のページが開かない");
+      await evalPage(`(${installWatchAudit})()`);
       const movie = observation(sample);
       const states = [movie.cube];
       for (const token of movie.moves) states.push(states.at(-1).turn(token));

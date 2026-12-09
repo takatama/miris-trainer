@@ -2,12 +2,12 @@ import { course, focusedPositions, practice } from "./fixtures.js";
 import { cubeSvg } from "./diagram.js";
 import { moveWords } from "./player.js";
 import { icon } from "./ui.js";
-import { ruby } from "./reading.js";
+import { uiRuby as ruby } from "./reading.js";
 import { originalLink, originalUrl } from "./sources.js";
 
 const sheets = [{ id: "practice", label: "基本の回転手順", title: "右手と左手の基本手順",
   goal: "手順を最後の1手まで行い、どの面がどう動くかを確認します。6回続けると元の配置に戻ります。", cases: practice },
-  ...course.map(chapter => ({ ...chapter, label: chapter.short }))];
+  ...course];
 const getSheet = id => sheets.find(sheet => sheet.id === id) ?? sheets[0];
 const keyImage = item => cubeSvg(item.comparison?.cube ?? item.cube, {
   view: item.comparison ? "top" : item.view,
@@ -21,7 +21,7 @@ export function sheetPage(id) {
   return `<header class="lesson-hero sheet-header"><div class="eyebrow">手元に残す</div><h1>${ruby("手順カード")}</h1>
     <p>見分け方と操作をステップごとにまとめて、画像で保存できます。</p></header>
     <div class="sheet-tools">
-      <label><span>シート</span><select data-sheet-select>${sheets.map(item => `<option value="${src(item)}" ${item === sheet ? "selected" : ""}>${item.number ? `STEP ${item.number}　` : ""}${item.label}</option>`).join("")}</select></label>
+      <label><span>シート</span><select data-sheet-select>${sheets.map(item => `<option value="${src(item)}" ${item === sheet ? "selected" : ""}>${item.number ? `STEP ${item.number}　` : ""}${item.label ?? item.short}</option>`).join("")}</select></label>
       <button class="plain-button" data-print>${icon("print")}印刷・PDF</button>
       <button class="primary-button" data-download>${icon("download")}PNGを保存</button>
       <span class="sheet-status" data-sheet-status role="status"></span>
