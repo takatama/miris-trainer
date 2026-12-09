@@ -453,3 +453,5 @@ rt { font-size: .57em; font-weight: 500; }
 .movie-player[data-arrived] .watch-alignment { visibility: hidden; }
 
 .watch-centers { display: flex; justify-content: center; gap: 12px; }
+
+.watch-motion [data-watch-turn] { white-space: nowrap; }

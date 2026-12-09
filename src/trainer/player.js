@@ -35,7 +35,7 @@ const watchLabels = {
     turns: ["時計回り", "反時計回り", "半回転"],
     faces, sides: { F: "手前", R: "右", B: "奥", L: "左" },
     colors: { W: "白", Y: "黄", G: "緑", B: "青", R: "赤", O: "オレンジ" },
-    flip: "上下を入れ替える", current: "いま", centers: "合わせるセンター", whiteCenter: "白センター", patterns: { all: "4色が一致", adjacent: "隣り合う2つが一致", opposite: "向かい合う2つが一致", none: "一致する位置を確認" },
+    flip: "上下を入れ替える", frameCorner: "持ち替えて作業する角を手前へ", current: "いま", centers: "合わせるセンター", whiteCenter: "白センター", patterns: { all: "4色が一致", adjacent: "隣り合う2つが一致", opposite: "向かい合う2つが一致", none: "一致する位置を確認" },
     legend: "左がエッジ、右がセンター", match: "一致", mismatch: "不一致",
   },
   en: {
@@ -44,7 +44,7 @@ const watchLabels = {
     faces: { U: "Top", R: "Right", F: "Front", D: "Bottom", L: "Left", B: "Back", Dw: "Bottom two layers", Uw: "Top two layers" },
     sides: { F: "Front", R: "Right", B: "Back", L: "Left" },
     colors: { W: "White", Y: "Yellow", G: "Green", B: "Blue", R: "Red", O: "Orange" },
-    flip: "Turn the cube upside down", current: "Now", centers: "Matching center", whiteCenter: "White center", patterns: { all: "All four match", adjacent: "Two adjacent matches", opposite: "Two opposite matches", none: "Check the matching sides" },
+    flip: "Turn the cube upside down", frameCorner: "Bring the working corner to the front", current: "Now", centers: "Matching center", whiteCenter: "White center", patterns: { all: "All four match", adjacent: "Two adjacent matches", opposite: "Two opposite matches", none: "Check the matching sides" },
     legend: "Edge on the left, center on the right", match: "Match", mismatch: "Mismatch",
   },
 };
@@ -125,9 +125,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   const language = container.closest("[lang]")?.lang.toLowerCase().split("-")[0] ?? "ja";
   const labels = watchLabels[language] ?? watchLabels.ja;
   const centeredSlot = step => step === "three-slots" || step === "yellow-cross";
-  // A yaw in the white-up setup only brings the working corner to the front.
-  const isFramingTurn = index => example.moves[index]?.startsWith("y") &&
-    (centeredSlot(example.frames?.[index]?.step) || example.frames?.[index]?.rule === "white-up");
+  const isFramingTurn = index => centeredSlot(example.frames?.[index]?.step) && example.moves[index]?.startsWith("y");
   const visibleCounts = [0];
   for (let i = 0; i < length; i++) {
     visibleCounts.push(visibleCounts.at(-1) + Number(!isFramingTurn(i)));
@@ -135,8 +133,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   const repetitions = repetitionFrames(example);
   const startsPairSequence = index => example.movie && repetitions[index]?.start === index &&
     example.frames[index]?.rule.startsWith("pair-");
-  const startsCornerSequence = index => example.movie && example.frames[index]?.step === "three-more-corners" &&
-    repetitions[index]?.start === index;
+  const cornerStep = index => example.movie && example.frames[index]?.step === "three-more-corners";
+  const startsCornerSequence = index => cornerStep(index) && repetitions[index]?.start === index;
   const scenes = new Map();
   if (example.movie) {
     for (const start of new Set(example.actionStarts)) {
@@ -183,6 +181,9 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   function timing() {
     if (isFramingTurn(index)) return { cue: 0, motion: 0 };
     const group = repetitions[index];
+    if (group && cornerStep(index)) {
+      return { cue: index === group.start ? 1300 : 320, motion: 520 };
+    }
     if (group && (example.movie || example.step)) {
       return { cue: index === group.start ? 1300 : 0, motion: 240 };
     }
@@ -262,7 +263,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     }
     const annotations = scene && observationScene(cube, shot, false);
     const hands = repetitions[index];
-    const cornerLesson = example.movie && shot?.step === "three-more-corners";
+    const cornerLesson = cornerStep(index);
     const cornerWork = startsCornerSequence(index) && elapsed < timing().cue;
     const settingCorner = scene?.cornerSetup && !hands;
     const positions = settingCorner ? [cube.locate(scene.cornerSetup.piece)] :
@@ -389,8 +390,15 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
         const progress = language === "en" ? `${rep}/${group.count}` : `${rep}回目`;
         badge.innerHTML = `<strong>${labels.hands[group.name]}</strong> <span data-repetition>× ${count}</span>${group.count > 1 ?
           `<small data-repetition-progress>${progress}</small>` : ""}`;
-      } else if (!arrived && shot?.rule === "white-up" && token === "x2") {
-        badge.innerHTML = `<strong>${labels.flip}</strong>`;
+        if (cornerStep(index)) {
+          const turn = (index - group.start) % group.size + 1;
+          const direction = prime(token) ? 1 : 0;
+          const notation = token.replace("'", "′");
+          badge.innerHTML += `<small data-watch-turn="${token}">${turn}/${group.size} · ${notation} ·
+            ${labels.faces[base(token)]} ${labels.turns[direction]}</small>`;
+        }
+      } else if (!arrived && shot?.rule === "white-up" && token) {
+        badge.innerHTML = `<strong>${token === "x2" ? labels.flip : labels.frameCorner}</strong>`;
       } else if (!arrived && token && detail && operation(token).kind !== "regrip") {
         const direction = half(token) ? 2 : prime(token) ? 1 : 0;
         badge.innerHTML = `<strong><span aria-hidden="true">${["↻", "↺", "↔"][direction]}</span>

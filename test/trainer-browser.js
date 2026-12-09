@@ -358,6 +358,9 @@ try {
   const beforeFlip = await read(playerDiagram, "innerHTML");
   await until(async () => await index() === sixthStage.start && await read(playerDiagram, "innerHTML") !== beforeFlip,
     "キューブ全体を上下に入れ替える途中を表示する");
+  await until(async () => await index() === sixthStage.start + 1 &&
+    await read("[data-diagram] [data-cue=regrip]", "dataset.direction") === movie.moves[sixthStage.start + 1],
+    "上下を入れ替えたあと、作業する角を手前へ向ける回転も見せる");
   const afterFlip = sixthStage.start + movie.frames[sixthStage.start].operations.length;
   await until(async () => await index() === afterFlip && await read(moves.play) === "この動きを見る", "上下を入れ替え終えたら止まる");
   assert.equal(await read('[data-diagram] [data-sticker="U:U"]', "dataset.color"), "W");
@@ -387,14 +390,17 @@ try {
   assert.deepEqual(await outline(), [], "再生を押したら作業位置を出し直さず回転を始める");
   assert.equal(await read("[data-slot-legend]", "hidden"), true);
   assert.equal(await evalPage('document.querySelector("[data-diagram]").getAnimations({ subtree: true }).length'), 0);
-  await until(async () => await index() === firstCornerTurn + 1 && !await cameraBusy(), "視点を動かさずISの右面を回す");
-  const beforeRightTurn = await read(playerDiagram, "innerHTML");
-  await until(async () => await index() === firstCornerTurn + 1 && await read(playerDiagram, "innerHTML") !== beforeRightTurn,
-    "右面の回転途中を表示する");
-  assert.deepEqual(await outline(), [], "右面の回転中も破線を出さない");
-  await until(async () => await index() > firstCornerTurn + 1, "右面の回転を完了する");
-  assert.deepEqual(await outline(), []);
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  for (const [offset, token] of ["U", "R", "U'", "R'"].entries()) {
+    const turnIndex = firstCornerTurn + offset;
+    await until(async () => await index() === turnIndex && !await cameraBusy(),
+      `${token} の回転へ進む`);
+    assert.equal(await read("[data-watch-turn]", "dataset.watchTurn"), token);
+    assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, turnIndex)).key);
+    const beforeTurn = await read(playerDiagram, "innerHTML");
+    await until(async () => await index() === turnIndex && await read(playerDiagram, "innerHTML") !== beforeTurn,
+      `${token} の回転途中を表示する`);
+    assert.deepEqual(await outline(), [], "回転中に破線を出し直さない");
+  }
   const cornerEnd = placeAt + movie.frames[placeAt].operations.length;
   await until(async () => await index() === cornerEnd, "右の4手の再生を終える");
   assert.equal(await read("[data-slot-legend]", "hidden"), true);
