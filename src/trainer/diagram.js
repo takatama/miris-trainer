@@ -235,12 +235,13 @@ export function cubeSvg(cube, {
       const highlighted = focused || chosen.has(pieceKey(pos));
       const outlined = reserved && !fixedWork;
       const color = cube.sticker(pos, face);
-      const fill = dim && !active && !highlighted && !reserved ? "#8d9594" : tone(palette[color], shades[face]);
+      const dimmed = dim && !active && !highlighted && !reserved;
+      const fill = dimmed ? "#8d9594" : tone(palette[color], shades[face]);
       const stickerCenter = add(center, scale(normal, .015));
       if (focused && destination) focusCenters.push(screenPoint(rotate(stickerCenter)));
       const path = plate(project, rotate(stickerCenter), rotate(tangent), rotate(vertical), .406, .068);
       const ring = highlighted || outlined ? ' stroke="#fffdf4" stroke-width="3.5"' : '';
-      surface = `<path d="${path}" fill="${fill}"${ring} data-sticker="${pos}:${face}" data-color="${color}"${focused ? " data-watch-focus" : ""}/>`;
+      surface = `<path d="${path}" fill="${fill}"${ring} data-sticker="${pos}:${face}" data-color="${color}"${dimmed ? " data-dimmed" : ""}${focused ? " data-watch-focus" : ""}/>`;
       if (highlighted || outlined) {
         const inner = plate(project, rotate(stickerCenter), rotate(tangent), rotate(vertical), .394, .052);
         const style = outlined ? ' stroke-width="2.5" stroke-dasharray="5 3" data-work-slot="true"' :

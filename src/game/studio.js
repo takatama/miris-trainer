@@ -2,7 +2,7 @@ import "./studio.css";
 import initialCampaign from "../scenarios/campaign.json";
 import { parseMoves } from "../engine/cube.js";
 import { scramble } from "../engine/scramble.js";
-import { actions, goalIds, guardIds, mechanics, prepare, solverHistory, stickerIds, textFields, verifyCampaign, verifyQuest, views } from "../scenarios/model.js";
+import { actions, goalIds, goalPositions, guardIds, lessonSteps, mechanics, prepare, promptIssue, promptLimit, solverHistory, stickerIds, textFields, verifyCampaign, verifyLesson, verifyQuest, views } from "../scenarios/model.js";
 import { ruby } from "../trainer/reading.js";
 
 const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
@@ -16,8 +16,8 @@ const text = (name, value, attrs = "") => `<input name="${name}" value="${escape
 const check = (name,label,checked = false) => `<label class="ms-check"><input type="checkbox" name="${name}"${checked ? " checked" : ""}>${label}</label>`;
 const field = (label, markup) => `<label class="ms-field"><span>${label}</span>${markup}</label>`;
 const block = (title, markup) => `<details><summary>${title}</summary><div class="ms-fields">${markup}</div></details>`;
-const copyLabels = {prompt:"指示文",tip:"コツ",success:"クリア文言",guardTriggered:"ガード発動文言"};
-const goalLabels = {sticker:"正解ステッカー",choice:"正解カード",combo:"コンボ完了",state:"指定した状態",daisy:"デイジー",
+const copyLabels = {prompt:"ゴールの説明",tip:"コツ",success:"クリア文言",guardTriggered:"ガード発動文言"};
+const goalLabels = {sticker:"正解ステッカー",choice:"正解カード",combo:"コンボ完了",state:"指定した状態",pieces:"指定したピース",daisy:"デイジー",
   "white-cross":"白十字","three-slots":"3スロット","yellow-cross":"黄色十字","yellow-alignment":"黄色十字の側面一致",
   "three-more-corners":"エッジと6コーナー","final-corners":"全面完成"};
 const guardLabels = {none:"なし",petals:"花びら","white-cross":"白十字","three-slots":"白十字と3スロット"};
@@ -27,27 +27,32 @@ function auditPreview(doc, quest) {
   const rect = node => node?.getBoundingClientRect();
   const fits = box => Boolean(box) && box.left >= -.1 && box.top >= -.1 &&
     box.right <= win.innerWidth + .1 && box.bottom <= win.innerHeight + .1;
-  const visible = ["[data-game-header]","[data-cube] svg","[data-dock]"].every(selector => fits(rect(doc.querySelector(selector))));
+  const standard = win.innerHeight >= 740;
+  const insidePage = box => Boolean(box) && box.left >= -.1 && box.right <= win.innerWidth + .1;
+  const visible = ["[data-game-header]","[data-cube] svg","[data-dock]"].every(selector => (standard ? fits : insidePage)(rect(doc.querySelector(selector))));
   const range = doc.createRange();
   range.selectNodeContents(doc.querySelector("[data-prompt]"));
   const lines = new Set([...range.getClientRects()].map(line => Math.round(line.top)));
   const buttons = [...doc.querySelectorAll("[data-dock] button")];
   const areas = buttons.map(rect);
   const controls = areas.every((box,i) => {
-    const large = fits(box) && box.width >= 48 && box.height >= 48 && box.top >= win.innerHeight/2;
+    const large = (standard ? fits : insidePage)(box) && box.width >= 48 && box.height >= 48 && box.top >= win.innerHeight/2;
     buttons[i].classList.toggle("hit-too-small", !large);
     return large && areas.slice(0,i).every(other =>
       Math.hypot(Math.max(other.left-box.right,box.left-other.right,0),Math.max(other.top-box.bottom,box.top-other.bottom,0)) >= 7.99);
   });
   const stickers = quest.mechanic === "spot" && (quest.targetStickers ?? []).length > 0 ?
     quest.targetStickers.every(id => {
-      const node = doc.querySelector(`[data-sticker="${id.replace(/[^A-Z:]/g,"")}"]`);
+      const node = doc.querySelector(`[data-cube] [data-sticker="${id.replace(/[^A-Z:]/g,"")}"]`);
       const box = rect(node);
       return fits(box) && box.width*box.height >= 400 &&
         doc.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.closest("[data-sticker]") === node;
     }) : quest.mechanic !== "spot";
-  return {layout:visible && controls && lines.size <= 2 &&
-    doc.documentElement.scrollHeight <= win.innerHeight && doc.documentElement.scrollWidth <= win.innerWidth, stickers};
+  const goal = doc.querySelector("[data-goal-preview] svg");
+  const preview = insidePage(rect(goal)) && Boolean(goal.querySelector("[data-sticker]:not([data-dimmed])")) &&
+    Boolean(doc.querySelector("[data-subgoal-progress]")?.textContent);
+  return {layout:visible && controls && (!standard || lines.size <= 8 && doc.documentElement.scrollHeight <= win.innerHeight) &&
+    doc.documentElement.scrollWidth <= win.innerWidth, stickers, preview};
 }
 
 export function mountStudio(root) {
@@ -58,18 +63,19 @@ export function mountStudio(root) {
   let heatmap = false;
   let pending = 0;
   const fieldErrors = new Map();
-  let extraction = {seed:1,index:0,count:1,yOffset:0,randomColor:false};
+  let extraction = {seed:1,index:0,count:1,skipTaps:0,takeTaps:undefined,yOffset:0,randomColor:false};
   root.innerHTML = `<main class="studio" data-studio>
     <header class="ms-header"><a href="./">Mir<span>IS</span></a><h1>シナリオ・スタジオ</h1><a href="./">ゲームを開く ↗</a></header>
     <div class="ms-workspace">
       <section class="ms-pane ms-editor"><h2>クエスト編集</h2><div data-form></div></section>
       <section class="ms-pane ms-simulation"><div class="ms-sim-head"><h2>スマホ実寸プレビュー</h2>
         <div class="ms-row">${button("frame-size","390 × 844",'="390" aria-pressed="true"')}${button("frame-size","375 × 620",'="375" aria-pressed="false"')}</div>
-        <div class="ms-row">${button("heatmap","ヒット領域",' aria-pressed="false"')}${button("sandbox","盤面を作る",' aria-pressed="false"')}${button("capture","初期盤面に取り込む")}</div>
+        <div class="ms-row">${button("heatmap","ヒット領域",' aria-pressed="false"')}${button("sandbox","盤面を作る",' aria-pressed="false"')}${button("capture","初期盤面に取り込む")}${button("demo","お手本を再生", " hidden")}</div>
       </div><div class="ms-frame"><iframe title="操作できるゲームの実寸プレビュー" data-preview src="?preview=1" width="390" height="844"></iframe></div></section>
       <aside class="ms-pane ms-validation"><h2>リアルタイム検証</h2>
         <div class="ms-audits" aria-live="polite">
-          <p data-proof>到達可能性を検証中</p><p data-ux>画面収まりを検証中</p><p data-visibility>ステッカーの視認性を検証中</p>
+          <p data-tutorial-copy>ゴールの伝え方を検証中</p><p data-tutorial-curve>難易度曲線を検証中</p>
+          <p data-goal-audit>完成見本を検証中</p><p data-proof>到達可能性を検証中</p><p data-ux>画面収まりを検証中</p><p data-visibility>ステッカーの視認性を検証中</p>
         </div>
         <h2>シナリオファイル</h2>
         <div class="ms-file-actions">${button("save","ファイルに保存",import.meta.env.DEV ? ' class="ms-primary"' : ' disabled title="ローカル開発サーバーで利用できます"')}
@@ -94,18 +100,32 @@ export function mountStudio(root) {
     const params = quest.goal.params;
     const history = quest.setup.history;
     const stickers = quest.targetStickers ?? [];
+    let mask = [];
+    try { mask = prepare(quest).previewStickers; } catch { /* The board validation explains incomplete edits. */ }
     form.innerHTML = `<div class="ms-fields">
       ${field("チャプター", select("chapter",campaign.chapters.map(item => [String(item.id),`${item.id} · ${item.title}`]),String(chapter.id)))}
       ${field("章のタイトル",text("chapter-title",chapter.title))}
+      ${field("章のゴール紹介",`<textarea name="chapter-intro" rows="2">${escape(chapter.intro)}</textarea>`)}
       <div class="ms-row">${button("add-chapter","章を追加")}${button("duplicate-chapter","章を複製")}${button("chapter-up","↑",' aria-label="章を上へ"')}${button("chapter-down","↓",' aria-label="章を下へ"')}</div>
       ${field("クエスト",select("quest",chapter.quests.map(item => [item.id,item.title]),quest.id))}
       <div class="ms-row">${button("add-quest","追加")}${button("duplicate-quest","複製")}${button("quest-up","↑",' aria-label="クエストを上へ"')}${button("quest-down","↓",' aria-label="クエストを下へ"')}</div>
       ${field("タイトル",text("title",quest.title))}
       ${textFields.map(name => field(copyLabels[name] + (name === "prompt" ? ' <output data-counter></output>' : ""),
         `<textarea name="${name}" rows="${name === "tip" ? 3 : 2}"${name === "prompt" ? ' aria-describedby="ms-prompt-warning"' : ""}>${escape(quest.copy[name])}</textarea>`)).join("")}
-      <p id="ms-prompt-warning" data-prompt-warning hidden>指示文は60文字以内です。</p>
+      <p id="ms-prompt-warning" data-prompt-warning hidden></p>
       <div class="ms-ruby"><span>ルビ表示</span><p data-ruby></p></div>
       ${field("メカニクス",select("mechanic",mechanics,quest.mechanic))}
+      ${quest.mechanic === "mission" ? field("スモールステップ",select("stage",["",...lessonSteps],quest.stage ?? "")) : ""}
+      ${block("完成見本の色と向き",
+        field("進捗バッジの名前",text("goal-label",quest.goalPreview.label)) +
+        field("見本のアングル",select("goal-view",views,quest.goalPreview.view)) +
+        `<p class="ms-note">チェックしたシールだけ色を残します。</p><div class="ms-controls">
+          ${stickerIds.map(id => check("mask:"+id,id,mask.includes(id))).join("")}</div>` +
+        button("reset-mask","自動の色分けに戻す"))}
+      ${quest.demo ? block("コンボのお手本",
+        field("お手本の説明",text("demo-text",quest.demo.text)) +
+        field("お手本の初期盤面（逆手順）",text("demo-setup",quest.demo.inverseMoves.join(" "))) +
+        field("お手本の回転手順",text("demo-moves",quest.demo.moves.join(" ")))) : ""}
       ${field("ゴール",select("goal",goalIds.map(id => [id,goalLabels[id]]),quest.goal.id))}
       ${field("保護条件",select("guard",guardIds.map(id => [id,guardLabels[id]]),quest.guard.id))}
       ${check("gauge","安心ゲージ",quest.guard.reassuranceGauge)}
@@ -127,6 +147,7 @@ export function mountStudio(root) {
         quest.mechanic === "combo" ?
           field("4手の種類",select("combo-macro",["IS","MIRIS"],params.macro)) + field("セット数",text("repeats",params.repeats,'type="number" min="1" max="6"')) :
           field("ゴールまでの回転手順",text("goal-moves",params.moves?.join(" ") ?? "",'placeholder="空欄で解法履歴の手順を使う"')) +
+          field("見本にそろえるピース",text("target-positions",params.positions?.join(" ") ?? "",'placeholder="例 UF UR"')) +
           field("作業場所の色",text("work",params.work ?? "",'placeholder="例 BR"')))}
       ${block("初期盤面・解法履歴から抽出",
         `<p class="ms-note">${history ? escape(`${history.step} / ${history.rule} · シード ${history.seed}`) : "完成盤面に対する逆手順を指定中"}</p>` +
@@ -134,6 +155,8 @@ export function mountStudio(root) {
         field("スクランブルのシード",text("history-seed",extraction.seed,'type="number" min="0" max="4294967295"')) +
         field("解法履歴のルール",select("history-index",extractionOptions(),String(extraction.index))) +
         field("続けて含める操作数",text("history-count",extraction.count,'type="number" min="1" max="20"')) +
+        field("先に済ませるタップ数",text("history-skip",extraction.skipTaps,'type="number" min="0" max="100"')) +
+        field("ゴール見本までのタップ数",text("history-take",extraction.takeTaps,'type="number" min="1" max="100" placeholder="空欄なら最後まで"')) +
         field("y回転オフセット",select("y-offset",["0","1","2","3"],String(extraction.yOffset))) +
         check("random-color","キャンペーン開始時に色をランダム化",extraction.randomColor) + button("extract","履歴から抽出"))}
     </div>`;
@@ -143,9 +166,11 @@ export function mountStudio(root) {
 
   function updateCopy() {
     const count = [...quest.copy.prompt].length;
-    get("counter").textContent = `${count} / 60`;
-    get("counter").dataset.over = count > 60;
-    get("prompt-warning").hidden = count <= 60;
+    const issue = promptIssue(quest.copy.prompt,quest.mechanic);
+    get("counter").textContent = `${count} / ${promptLimit}`;
+    get("counter").dataset.over = count > promptLimit;
+    get("prompt-warning").hidden = !issue;
+    get("prompt-warning").textContent = issue;
     get("ruby").innerHTML = ruby(quest.copy.prompt);
   }
 
@@ -157,6 +182,15 @@ export function mountStudio(root) {
   function validate({reset = true} = {}) {
     clearTimeout(pending);
     pending = setTimeout(() => {
+      const issue = promptIssue(quest.copy.prompt,quest.mechanic);
+      badge("tutorial-copy",!issue,issue || "ゴールの説明に操作命令なし");
+      try {
+        const curve = verifyLesson(chapter);
+        badge("tutorial-curve",true,"最短タップ数 A → D · " + curve.join(" → "));
+      } catch (error) {
+        badge("tutorial-curve",false,error.message);
+      }
+      get("demo").hidden = sandbox || !(quest.stage === "A" || quest.demo);
       try {
         if (fieldErrors.size) throw new Error(fieldErrors.values().next().value);
         const result = verifyQuest(quest);
@@ -177,10 +211,12 @@ export function mountStudio(root) {
           prepare(selected);
           frame.contentWindow.dispatchEvent(new frame.contentWindow.CustomEvent("miris-preview", {detail:{quest:selected,sandbox,heatmap}}));
         }
-        const {layout,stickers} = auditPreview(frame.contentDocument,quest);
+        const {layout,stickers,preview} = auditPreview(frame.contentDocument,quest);
+        badge("goal-audit",preview,preview ? "完成見本と進捗を確認" : "見本の色が見える向きを選んでください");
         badge("ux",layout,layout ? "画面内に収まっています" : "はみ出し・操作領域・指示文の行数を確認");
         badge("visibility",stickers,quest.mechanic !== "spot" ? "ステッカー回答なし" : stickers ? "正解ステッカーがタップ可能" : "死角またはタップ領域不足");
       } catch {
+        badge("goal-audit",false,"完成見本を表示できません");
         badge("ux",false,"盤面を表示できる設定を入力してください");
         badge("visibility",false,"判定できません");
       }
@@ -202,7 +238,7 @@ export function mountStudio(root) {
     return id;
   }
   function blank(id, number) {
-    const source = structuredClone(initialCampaign.chapters[0].quests[0]);
+    const source = structuredClone(initialCampaign.chapters[0].quests.find(item => item.mechanic === "spot"));
     source.id = id;
     source.chapterId = number;
     source.title = "新しいクエスト";
@@ -228,13 +264,16 @@ export function mountStudio(root) {
     if (name === "chapter-title") {
       chapter.title = value;
       form.querySelector('[name="chapter"]').selectedOptions[0].textContent = `${chapter.id} · ${value}`;
-    } else if (name === "title") {
+    } else if (name === "chapter-intro") chapter.intro = value;
+    else if (name === "title") {
       quest.title = value;
       form.querySelector('[name="quest"]').selectedOptions[0].textContent = value;
     }
     else if (textFields.includes(name)) { quest.copy[name] = value; updateCopy(); }
     else if (name === "mechanic") {
       quest.mechanic = value;
+      if (value !== "mission") delete quest.stage;
+      if (value !== "combo") delete quest.demo;
       quest.controls = [];
       quest.macroMode = "locked";
       if (value === "spot") { quest.goal = {id:"sticker",params:{}}; quest.targetStickers ??= ["UF:U"]; }
@@ -244,10 +283,26 @@ export function mountStudio(root) {
       }
       if (value === "combo") {
         quest.goal = {id:"combo",params:{macro:"IS",repeats:6}};
+        quest.demo ??= structuredClone(initialCampaign.chapters[0].quests.find(item => item.id === "combo-right").demo);
         quest.controls = ["U","R","U'","R'"];
       }
-      if (value === "mission") { quest.goal = {id:"state",params:{moves:["U"]}}; quest.controls = ["U","U'"]; }
+      if (value === "mission") { quest.goal = {id:"state",params:{moves:["U"]}}; quest.controls = ["U","U'","R","R'"]; }
       return rerender();
+    } else if (name === "stage") {
+      if (value) quest.stage = value;
+      else delete quest.stage;
+    } else if (name === "goal-label") quest.goalPreview.label = value;
+    else if (name === "goal-view") quest.goalPreview.view = value;
+    else if (kind === "mask") {
+      const mask = new Set(prepare(quest).previewStickers);
+      if (checked) mask.add(key);
+      else mask.delete(key);
+      quest.goalPreview.stickers = [...mask];
+    } else if (name === "demo-text") quest.demo.text = value;
+    else if (name === "target-positions") {
+      const positions = value.toUpperCase().trim().split(/\s+/).filter(Boolean);
+      if (positions.every(pos => goalPositions.includes(pos))) quest.goal.params.positions = positions;
+      else fieldErrors.set(name,"対象のピース位置を確認してください");
     } else if (name === "goal") quest.goal.id = value;
     else if (name === "guard") quest.guard.id = value;
     else if (name === "gauge") quest.guard.reassuranceGauge = checked;
@@ -268,16 +323,19 @@ export function mountStudio(root) {
     else if (name === "correct") quest.choices.forEach((card,index) => { card.correct = index === Number(value); });
     else if (name === "combo-macro") {
       quest.goal.params.macro = value;
+      quest.demo = structuredClone(initialCampaign.chapters[0].quests.find(item => item.goal.params.macro === value).demo);
       quest.controls = value === "IS" ? ["U","R","U'","R'"] : ["U'","L'","U","L"];
       return rerender();
     } else if (name === "repeats") quest.goal.params.repeats = Number(value);
     else if (name === "work") {
       if (value) quest.goal.params.work = value.toUpperCase();
       else delete quest.goal.params.work;
-    } else if (["goal-moves","inverse"].includes(name) || kind === "moves") {
+    } else if (["goal-moves","inverse","demo-setup","demo-moves"].includes(name) || kind === "moves") {
       try {
         const moves = parseMoves(value);
         if (name === "inverse") quest.setup = {inverseMoves:moves};
+        else if (name === "demo-setup") quest.demo.inverseMoves = moves;
+        else if (name === "demo-moves") quest.demo.moves = moves;
         else if (kind === "moves") quest.choices[Number(key)].moves = moves;
         else if (moves.length) quest.goal.params.moves = moves;
         else delete quest.goal.params.moves;
@@ -288,6 +346,8 @@ export function mountStudio(root) {
       form.querySelector('[name="history-index"]').innerHTML = options(extractionOptions(),"0");
       return;
     } else if (name === "history-count") { extraction.count = Number(value); return; }
+    else if (name === "history-skip") { extraction.skipTaps = Number(value); return; }
+    else if (name === "history-take") { extraction.takeTaps = value ? Number(value) : undefined; return; }
     else if (name === "history-index") { extraction.index = Number(value); return; }
     else if (name === "y-offset") { extraction.yOffset = Number(value); return; }
     else if (name === "random-color") { extraction.randomColor = checked; return; }
@@ -332,12 +392,17 @@ export function mountStudio(root) {
       frame.contentWindow.dispatchEvent(new frame.contentWindow.CustomEvent("miris-preview",{detail:{heatmap}}));
       return validate({reset:false});
     }
+    if ("demo" in data) {
+      frame.contentWindow.dispatchEvent(new frame.contentWindow.CustomEvent("miris-preview",{detail:{introduction:true}}));
+      return;
+    }
     if ("sandbox" in data) {
       sandbox = !sandbox;
       get("sandbox").setAttribute("aria-pressed",String(sandbox));
       return validate();
     }
-    if ("capture" in data) {
+    if ("resetMask" in data) delete quest.goalPreview.stickers;
+    else if ("capture" in data) {
       const moves = frame.contentWindow.mirisCapture?.();
       if (!moves) return;
       quest.setup = {inverseMoves:moves};
@@ -349,16 +414,15 @@ export function mountStudio(root) {
       const action = steps[extraction.index];
       if (!action) return;
       const occurrence = steps.slice(0,extraction.index).filter(item => item.step === action.step && item.rule === action.rule).length;
-      quest.setup = {history:{seed:extraction.seed,step:action.step,rule:action.rule,occurrence,count:extraction.count,yOffset:extraction.yOffset,randomColor:extraction.randomColor}};
+      quest.setup = {history:{seed:extraction.seed,step:action.step,rule:action.rule,occurrence,count:extraction.count,skipTaps:extraction.skipTaps,takeTaps:extraction.takeTaps,yOffset:extraction.yOffset,randomColor:extraction.randomColor}};
     } else if ("addChapter" in data || "duplicateChapter" in data) {
       const id = chapterId();
       const duplicate = "duplicateChapter" in data;
-      const created = duplicate ? structuredClone(chapter) : {id,title:"新しいチャプター",quests:[blank(unique("quest"),id)]};
+      const created = duplicate ? structuredClone(chapter) : structuredClone(initialCampaign.chapters[0]);
+      if (!duplicate) created.title = "新しいチャプター";
       created.id = id;
-      if (duplicate) {
-        created.title += "（複製）";
-        for (const item of created.quests) { item.id = unique(item.id); item.chapterId = id; }
-      }
+      if (duplicate) created.title += "（複製）";
+      for (const item of created.quests) { item.id = unique(item.id); item.chapterId = id; }
       campaign.chapters.splice(campaign.chapters.indexOf(chapter)+1,0,created);
       chapter = created;
       quest = chapter.quests[0];

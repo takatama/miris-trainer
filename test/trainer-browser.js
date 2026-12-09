@@ -150,9 +150,11 @@ async function run() {
   await size(1440, 1000, false);
   await command("Page.navigate", { url: site });
   await until(async () => await evalPage('location.pathname.endsWith("/ja/") && !!document.querySelector("h1")'), "ルートの日本語教材への移動");
-  await evalPage("localStorage.removeItem('miris-trainer-v1')");
+  await evalPage("localStorage.removeItem('miris-trainer-v1'); localStorage.removeItem('miris-game-v1')");
   await command("Page.navigate", { url: new URL("ja/index.html", site).href });
   await until(async () => await evalPage('location.pathname.endsWith("/ja/index.html") && Boolean(document.querySelector("[data-game]"))'), "初めて開いたときはタップゲームを表示");
+  await until(async () => await evalPage('Boolean(document.querySelector("[data-start-intro]:enabled"))'), "ゴールのお手本が完了");
+  await click("[data-start-intro]");
   await click("[data-menu]");
   await click('.mg-links a[href="?lesson=1#watch/1"]');
   await until(async () => await evalPage('document.querySelector("#trainer")?.dataset.route === "#watch/1"'), "ゲームメニューから観戦を表示");

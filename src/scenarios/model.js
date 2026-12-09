@@ -9,11 +9,24 @@ export const faces = [...FACES, "Dw", "Uw", "x", "y", "z"];
 export const turns = faces.flatMap(face => [face, face + "'", face + "2"]);
 export const macros = { IS, MIRIS };
 export const actions = [...turns, ...Object.keys(macros)];
-export const goalIds = ["sticker", "choice", "combo", "state", ...STEPS.map(step => step.id)];
+export const goalIds = ["sticker", "choice", "combo", "state", "pieces", ...STEPS.map(step => step.id)];
 export const guardIds = ["none", "petals", "white-cross", "three-slots"];
 export const expand = token => Object.hasOwn(macros, token) ? macros[token] : [token];
 export const moveTokens = action => action.operations.map(move => move.token);
 export const stickerIds = stickerGeometry.map(({position, face}) => `${position}:${face}`);
+export const lessonSteps = ["A", "B", "C", "D"];
+export const goalPositions = [...FACES, ...EDGES, ...CORNERS];
+export const promptLimit = 125;
+const notationInPrompt = /(?<![A-Za-z0-9])(?:[URFDLB]w?|[xyz])(?:2|['’′])?(?![A-Za-z0-9])|[URFDLB](?:w|2|['’′])|(?<![A-Za-z])(?:IS|MirIS)(?![A-Za-z])/u;
+const actionInPrompt = /ボタン.{0,12}(押|タップ|選)|(?:タップ|クリック)(?:して|で|しよう)|(?:回|まわ)(?:して|そう|します|すと|すだけ|す順|せば)|(?:右|左)の[4４四]手|(?:半回転|時計回り|反時計回り)|[0-9０-９]+\s*度|(?:持ち替|ひっくり返)(?:え|す|して)|逆回転|(?:上段|中段|下段|面|全体)(?:だけ)?を.{0,10}(?:動か|ひね|スライド)/u;
+export function promptIssue(text, mechanic) {
+  if ([...text].length > promptLimit) return `ゴールの説明は${promptLimit}文字以内です`;
+  if (mechanic !== "combo" && (notationInPrompt.test(text) || actionInPrompt.test(text))) {
+    return "説明には目指す盤面を書き、回転記号や操作手順はコツへ移してください";
+  }
+  return "";
+}
+
 export const textFields = ["prompt", "tip", "success", "guardTriggered"];
 const historyCache = new Map();
 
@@ -55,17 +68,23 @@ function turnInView(token, grip) {
 }
 
 function historyPosition(history, colorOffset) {
-  const { seed, step, rule, occurrence = 0, count = 1, yOffset = 0, randomColor = false } = history;
+  const { seed, step, rule, occurrence = 0, count = 1, skipTaps = 0, takeTaps, yOffset = 0, randomColor = false } = history;
   const source = scramble({seed}).moves;
   const { steps, states } = solverHistory(source);
   const matching = steps.flatMap((action, i) => action.step === step && action.rule === rule ? [i] : []);
   const start = matching[occurrence];
   if (start === undefined || start + count > steps.length) throw new Error("解法履歴に該当する局面がありません");
   const actions = steps.slice(start, start + count);
+  const taps = compress(actions.flatMap(moveTokens));
+  const end = takeTaps === undefined ? taps.length : skipTaps + takeTaps;
+  if (skipTaps > taps.length || end > taps.length) throw new Error("解法履歴のタップ範囲が不正です");
+  const prefix = taps.slice(0,skipTaps).flatMap(expand);
   const setupMoves = [...source, ...steps.slice(0, start).flatMap(moveTokens)];
   const recolor = randomColor ? yTurns[colorOffset % 4] : "";
   if (recolor) setupMoves.unshift(recolor);
-  const colorBoard = recolor ? new Cube().apply(setupMoves) : states[start];
+  const extraction = recolor ? new Cube().apply(setupMoves) : states[start];
+  setupMoves.push(...prefix);
+  const colorBoard = extraction.apply(prefix);
   const rotation = yTurns[yOffset];
   if (rotation) setupMoves.push(rotation);
   const cube = rotation ? colorBoard.turn(rotation) : colorBoard;
@@ -74,18 +93,18 @@ function historyPosition(history, colorOffset) {
   const reserved = actions.find(action => action.rule.startsWith("reserve"));
   const originalWork = reserved?.workSlot ?? actions[0].workSlot;
   const workPosition = originalWork && workSlots(states[start]).find(slot => slot.id === originalWork)?.edge;
-  const work = workPosition ? colorBoard.home(workPosition) : originalWork;
+  const work = workPosition ? extraction.home(workPosition) : originalWork;
   const focus = actions[0].focus.map(({position}) => {
-    if (!rotation) return position;
-    if (position.length === 1) return FACES.find(face => cube.center(face) === colorBoard.center(position));
-    return cube.locate(colorBoard.piece(position));
+    if (!rotation && !prefix.length) return position;
+    if (position.length === 1) return FACES.find(face => cube.center(face) === extraction.center(position));
+    return cube.locate(extraction.piece(position));
   });
-  const afterPlan = [];
+  const afterPlan = taps.slice(end).flatMap(expand);
   for (const action of steps.slice(start + count)) {
     if (action.step !== step) break;
     afterPlan.push(...moveTokens(action));
   }
-  return {cube, setupMoves, plan:throughGrip(actions.flatMap(moveTokens)), afterPlan:throughGrip(afterPlan), focus, work};
+  return {cube, setupMoves, plan:throughGrip(taps.slice(skipTaps,end).flatMap(expand)), afterPlan:throughGrip(afterPlan), focus, work};
 }
 
 export function prepare(quest, colorOffset = 0) {
@@ -95,9 +114,14 @@ export function prepare(quest, colorOffset = 0) {
   };
   const { cube, plan } = setup;
   const params = quest.goal.params ?? {};
-  const target = cube.apply(params.moves ?? plan);
+  const demo = quest.demo && new Cube().apply(inverse(quest.demo.inverseMoves));
+  const target = demo ? demo.apply(quest.demo.moves) : quest.mechanic === "choice" ?
+    cube.apply(quest.choices?.find(card => card.correct)?.moves ?? []) : cube.apply(params.moves ?? plan);
+  const targetPositions = params.positions ?? [];
+  const matches = (state, position) => [...position].every(face => state.sticker(position, face) === target.sticker(position, face));
   const work = params.work ?? setup.work;
   const goal = quest.goal.id === "state" ? state => state.key === target.key :
+    quest.goal.id === "pieces" ? state => targetPositions.every(position => matches(state, position)) :
     STEPS.find(step => step.id === quest.goal.id)?.end ?? (() => false);
   const keeps = goalState => goal(goalState, work);
   const protectedPetals = petals(cube).filter(id => petals(target).includes(id));
@@ -121,7 +145,37 @@ export function prepare(quest, colorOffset = 0) {
     }
     return broken;
   }
-  return { ...setup, work, target, keeps, damage, allowed: state => damage(state).length === 0 };
+  const white = FACES.find(face => target.center(face) === "W");
+  const yellow = FACES.find(face => target.center(face) === "Y");
+  const whiteEdges = EDGES.filter(pos => pos.includes(white));
+  const yellowEdges = EDGES.filter(pos => pos.includes(yellow));
+  const targetSlots = workSlots(target).filter(slot => slot.id !== work);
+  const orderedCorners = [...CORNERS].sort((a,b) => Number(target.isSolved(b)) - Number(target.isSolved(a)));
+  const progressByGoal = {
+    daisy: [yellowEdges, (state,pos) => state.sticker(pos, yellow) === "W" && state.center(yellow) === "Y", yellow],
+    "white-cross": [whiteEdges, (state,pos) => state.isSolved(pos) && state.center(white) === "W", white],
+    "three-slots": [targetSlots.map(slot => slot.edge), (state,pos) => {
+      const id = target.home(pos);
+      return workSlots(state).some(slot => slot.id === id && slot.solved);
+    }],
+    "yellow-cross": [yellowEdges, (state,pos) => state.sticker(pos, yellow) === "Y" && state.center(yellow) === "Y", yellow],
+    "yellow-alignment": [yellowEdges, (state,pos) => state.isSolved(pos)],
+    "three-more-corners": [orderedCorners.slice(0,6), (state,pos) => state.isSolved(pos)],
+    "final-corners": [CORNERS, (state,pos) => state.isSolved(pos)],
+  };
+  const [positions, check, face] = progressByGoal[quest.goal.id] ?? [targetPositions, matches];
+  const shownPositions = quest.goal.id === "three-slots" ? targetSlots.flatMap(slot => [slot.edge,slot.corner]) : positions;
+  const previewStickers = quest.goalPreview?.stickers ?? (quest.mechanic === "spot" ? quest.targetStickers :
+    face && ["daisy","yellow-cross"].includes(quest.goal.id) ? [face + ":" + face,...positions.map(pos => pos + ":" + face)] :
+    (shownPositions.length ? shownPositions : FACES).flatMap(pos => [...pos].map(side => pos + ":" + side)));
+  function progress(state) {
+    const missing = positions.filter(pos => !check(state,pos));
+    const total = positions.length;
+    const value = quest.goal.id === "three-more-corners" ?
+      Math.min(total,CORNERS.filter(pos => state.isSolved(pos)).length) : total-missing.length;
+    return {value,total,missing};
+  }
+  return { ...setup, work, target, keeps, damage, progress, previewStickers, demo, allowed: state => damage(state).length === 0 };
 }
 
 function petals(cube) {
@@ -185,6 +239,7 @@ export function verifyQuest(quest, colorOffset = 0) {
     const h = quest.setup.history;
     require(isObject(h) && integer(h.seed, 0, 0xffffffff) && isText(h.step) && isText(h.rule) &&
       integer(h.occurrence ?? 0, 0, 200) && integer(h.count ?? 1, 1, 20) &&
+      integer(h.skipTaps ?? 0, 0, 100) && (h.takeTaps === undefined || integer(h.takeTaps, 1, 100)) &&
       integer(h.yOffset ?? 0, 0, 3) && typeof (h.randomColor ?? false) === "boolean", "解法履歴の指定が不正です");
   }
   const camera = quest.camera;
@@ -199,10 +254,22 @@ export function verifyQuest(quest, colorOffset = 0) {
   require(isObject(quest.goal) && goalIds.includes(quest.goal.id) && isObject(quest.goal.params), "ゴール設定が不正です");
   require(isObject(quest.guard) && guardIds.includes(quest.guard.id) && typeof quest.guard.reassuranceGauge === "boolean", "保護条件が不正です");
   require(isObject(quest.copy) && textFields.every(field => isText(quest.copy[field])), "文言の必須項目を入力してください");
-  require([...quest.copy.prompt].length <= 60 && !/[\r\n]/.test(quest.copy.prompt), "指示文は改行なしで60文字以内です");
+  const issue = promptIssue(quest.copy.prompt, quest.mechanic);
+  require(!issue, issue);
   require(!Object.values(quest.copy).some(value => typeof value === "string" && /手元|手もと|実物|用意したキューブ/.test(value)), "画面のキューブを前提とした文言にしてください");
   const { params } = quest.goal;
   if (params.moves !== undefined) require(sequence(params.moves), "ゴールの手順が不正です");
+  if (params.positions !== undefined) require(included(params.positions, goalPositions) &&
+    new Set(params.positions).size === params.positions.length, "対象ピースの指定が不正です");
+  if (quest.goal.id === "pieces") require(params.positions?.length, "ゴールにするピースを指定してください");
+  require(quest.stage === undefined || lessonSteps.includes(quest.stage) && quest.mechanic === "mission", "段階指定が不正です");
+  const preview = quest.goalPreview;
+  require(isObject(preview) && views.includes(preview.view) && isText(preview.label) &&
+    (preview.stickers === undefined || included(preview.stickers, stickerIds) && preview.stickers.length &&
+     new Set(preview.stickers).size === preview.stickers.length), "完成見本の設定が不正です");
+  if (quest.demo !== undefined || quest.mechanic === "combo") require(isObject(quest.demo) &&
+    sequence(quest.demo.inverseMoves) && sequence(quest.demo.moves) && quest.demo.moves.length > 0 &&
+    quest.demo.moves.length <= 8 && isText(quest.demo.text), "コンボのお手本を指定してください");
   if (params.work !== undefined) require(typeof params.work === "string" && /^[BGOR]{2}$/.test(params.work), "作業用スロットの色が不正です");
   const board = prepare(quest, colorOffset);
   if (quest.mechanic === "spot") {
@@ -224,6 +291,10 @@ export function verifyQuest(quest, colorOffset = 0) {
     return { board, path: [answer] };
   }
   if (quest.mechanic === "combo") {
+    require(board.previewStickers.some(id => {
+      const position = id.split(":")[0];
+      return position.length === 3 && !board.demo.isSolved(position) && board.target.isSolved(position);
+    }), "お手本では見本に含まれる角を実際にそろえてください");
     require(quest.goal.id === "combo" && Object.hasOwn(macros, params.macro ?? "") &&
       integer(params.repeats, 1, 6) && quest.macroMode === "locked" &&
       macros[params.macro].every(token => quest.controls.includes(token)), "コンボの操作設定が不正です");
@@ -235,13 +306,40 @@ export function verifyQuest(quest, colorOffset = 0) {
     }
     return { board, path };
   }
-  require(!["sticker", "choice", "combo"].includes(quest.goal.id) && quest.controls.length, "ミッションのゴール設定が不正です");
+  require(!["sticker", "choice", "combo"].includes(quest.goal.id) && quest.controls.length >= 4,
+    "ミッションには4〜6個の操作を用意してください");
+  require(quest.controls.some(token => !token.endsWith("2") && quest.controls.includes(inverse(expand(token)).join(" "))) ||
+    quest.controls.includes("IS") && quest.controls.includes("MIRIS"), "逆向きの操作か、左右のコンボを用意してください");
   require(board.allowed(board.cube), "開始時に保護条件が破れています");
   require(!board.keeps(board.cube), "初期盤面でクリア条件を満たしています");
   const plan = quest.macroMode === "unlocked" ? compress(params.moves ?? board.plan) : (params.moves ?? board.plan);
-  const path = shortest(quest, board, board.cube, plan.length ? Math.min(8, plan.length) : 7);
+  const path = shortest(quest, board, board.cube, plan.length ? Math.min(8, plan.length) : 8);
   require(path, "許可ボタンと保護条件で到達できる手順が見つかりません");
   return { board, path };
+}
+
+export function verifyLesson(chapter, results = chapter.quests.map(quest => ({quest,...verifyQuest(quest)}))) {
+  const steps = results.filter(({quest}) => quest.mechanic === "mission");
+  if (!isText(chapter.intro) || results[0]?.quest.stage !== "A" ||
+    steps.map(({quest}) => quest.stage).join("") !== "ABCD") {
+    throw new Error("冒頭のゴール紹介と、ミッション A → B → C → D を用意してください");
+  }
+  const [a,b,c,d] = steps.map(({path}) => path.length);
+  if (a < 1 || a > 2 || b < 2 || b > 3 || c < b || c > 5 || a >= b || d <= c) {
+    throw new Error(`最短タップ数は A 1〜2、B 2〜3、C 2〜5、D は C より多くします（現在 ${a} → ${b} → ${c} → ${d}）`);
+  }
+  if (steps[0].board.progress(steps[0].board.cube).missing.length !== 1) {
+    throw new Error("段階Aでは見本まで残り1ピースにしてください");
+  }
+  const {quest,board,path} = steps[3];
+  const start = board.progress(board.cube);
+  const end = board.progress(board.cube.apply(path.flatMap(expand)));
+  const expectedGoal = chapter.id === 0 ? "pieces" : STEPS[chapter.id - 1]?.id ?? quest.goal.id;
+  if (quest.goal.id !== expectedGoal || end.value - start.value < 2 ||
+      quest.camera.destinationCueMode !== "hint" || !quest.camera.destinationSticker || quest.camera.showFocus) {
+    throw new Error("段階Dでは章のゴールまで複数のピースをそろえ、行き先はヒント時だけ表示してください");
+  }
+  return [a,b,c,d];
 }
 
 export function verifyCampaign(campaign) {
@@ -257,6 +355,7 @@ export function verifyCampaign(campaign) {
       throw new Error("チャプターの形式が不正です");
     }
     chapters.add(chapter.id);
+    const first = proven.length;
     for (const quest of chapter.quests) {
       if (quest?.chapterId !== chapter.id || ids.has(quest.id)) throw new Error("章番号またはクエストIDが重複・不一致です");
       ids.add(quest.id);
@@ -268,6 +367,8 @@ export function verifyCampaign(campaign) {
         throw new Error(`${quest.id}: ${error.message}`, { cause: error });
       }
     }
+    try { verifyLesson(chapter,proven.slice(first)); }
+    catch (error) { throw new Error(`チャプター ${chapter.id}: ${error.message}`,{cause:error}); }
   }
   return proven;
 }

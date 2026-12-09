@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { verifyCampaign, textFields } from "../src/scenarios/model.js";
+import { verifyCampaign, verifyLesson, promptIssue, promptLimit, textFields } from "../src/scenarios/model.js";
 import { ruby } from "../src/trainer/reading.js";
 
 const campaign = JSON.parse(await readFile(new URL("../src/scenarios/campaign.json", import.meta.url)));
@@ -16,7 +16,19 @@ for (const [phrase, expected] of readings) {
   assert.equal(spans(phrase).map(([, base, kana]) => `${base}:${kana}`).join(" "), expected, phrase);
 }
 for (let id = 0; id <= 7; id++) assert.ok(campaign.chapters.some(chapter => chapter.id === id), `Chapter ${id} is missing`);
-for (const {quest, path} of verifyCampaign(campaign)) {
+for (const prompt of ["Uを押そう", "R2で白を上へ", "Fw'から始めよう", "右のボタンを押そう",
+  "タップして回そう", "先に上段を回してから白を合わせよう", "右の4手で角を入れよう"]) {
+  assert.ok(promptIssue(prompt,"mission"), prompt);
+  assert.ok(promptIssue(prompt,"choice"), prompt);
+}
+assert.equal(promptIssue("黄色のセンターを白い花びらで囲もう。角の白は数えないよ。","mission"),"");
+assert.equal(promptIssue("U、Rの順にタップして練習。","combo"),"");
+assert.ok(promptIssue("あ".repeat(promptLimit+1),"combo"));
+const results = verifyCampaign(campaign);
+for (const chapter of campaign.chapters) {
+  console.log(`Chapter ${chapter.id}  A → D  ${verifyLesson(chapter,results.filter(item => item.quest.chapterId === chapter.id)).join(" → ")} taps`);
+}
+for (const {quest, path} of results) {
   for (const copy of [quest.title, ...textFields.map(field => quest.copy[field]), ...(quest.choices ?? []).map(choice => choice.label)]) {
     for (const [, , kana] of spans(copy)) assert.match(kana, /^[ぁ-ゖー]+$/u, quest.id);
   }

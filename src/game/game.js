@@ -1,6 +1,6 @@
 import "./game.css";
 import campaign from "../scenarios/campaign.json";
-import { Cube, EDGES, inverse } from "../engine/cube.js";
+import { Cube, CORNERS, EDGES, inverse, pieceKey } from "../engine/cube.js";
 import { finalCornersDone, slotAt } from "../engine/conditions.js";
 import { scramble } from "../engine/scramble.js";
 import { solve } from "../engine/solver.js";
@@ -11,6 +11,11 @@ import { compress, expand, faces, macros, moveTokens, prepare, shortest } from "
 const campaignKey = "miris-game-v1";
 const allQuests = campaign.chapters.flatMap(chapter => chapter.quests);
 const defaultView = "front";
+const stageNames = {A:"あと1手",B:"ひと工夫",C:"ケース判断",D:"仕上げチャレンジ"};
+const previewOptions = (quest, board) => ({
+  view:quest.goalPreview.view, compact:true, tight:true, shadow:false, dim:true,
+  focusStickers:board.previewStickers.map(asSticker), label:quest.goalPreview.label + "の完成見本",
+});
 const labels = {U:"上段",R:"右面",F:"正面",D:"下段",L:"左面",B:"背面",Dw:"下2段",Uw:"上2段",x:"縦に持ち替え",y:"横に持ち替え",z:"正面軸で持つ"};
 const colors = {W:"白",Y:"黄色",R:"赤",G:"緑",O:"オレンジ",B:"青"};
 const viewNames = { U:"上面",D:"下面",F:"正面",B:"背面",R:"右面",L:"左面" };
@@ -41,14 +46,16 @@ export function mountGame(root, { preview = false, free = false } = {}) {
   const loaded = preview ? {} : loadProgress();
   const progress = {
     current: typeof loaded.current === "string" ? loaded.current : allQuests[0].id,
-    completed: Array.isArray(loaded.completed) ? loaded.completed : [],
+    completed: Array.isArray(loaded.completed) ? loaded.completed.filter(id => allQuests.some(item => item.id === id)) : [],
+    introductions: Array.isArray(loaded.introductions) ? loaded.introductions : [],
     colorOffset: Number.isInteger(loaded.colorOffset) ? loaded.colorOffset : preview ? 0 : Math.floor(Math.random()*4),
     session: loaded.session,
   };
   let quest, board, cube, view, group, seed;
-  let playing, frame, effect, aborted = false;
+  let playing, frame, aborted = false;
   let status, message, combo, history, tokens, hint, showGuide, broken, clockStart, clockStop, draftMode;
-  let menuChapter, heatmap, gaugeRoute;
+  let menuChapter, heatmap, gaugeRoute, introActive, feedbackFocus;
+  let goalPreview, goalBadge;
   let strip, prompt, chapterLabel, track, diagram, dock, panel, statusLine, gauge, freePicker, undo, next, peek;
 
   const writeProgress = () => {
@@ -65,8 +72,12 @@ export function mountGame(root, { preview = false, free = false } = {}) {
           ${control("menu","","☰ <span>メニュー</span>",' class="mg-menu" aria-haspopup="dialog"')}
         </div>
         <div class="mg-track" data-track role="progressbar" aria-label="キャンペーン進行" aria-valuemin="0" aria-valuemax="${allQuests.length}"></div>
-        <h1 class="mg-title" data-title></h1>
-        <p class="mg-prompt" data-prompt></p>
+        <div class="mg-goal-header">
+          <div class="mg-goal-copy"><h1 class="mg-title" data-title></h1><p class="mg-prompt" data-prompt></p></div>
+          <figure class="mg-goal-preview" data-goal-preview>
+            <figcaption>完成見本</figcaption><div data-goal-art></div><span data-subgoal-progress></span>
+          </figure>
+        </div>
         <div class="mg-help">
           ${control("tip","","💡 コツ", ' aria-haspopup="dialog"')}
           ${control("hint","","💡 次の一手ヒント")}
@@ -91,6 +102,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     </main>`;
     const get = name => root.querySelector(`[data-${name}]`);
     strip = get("game"); chapterLabel = get("chapter"); track = get("track"); prompt = get("prompt");
+    goalPreview = get("goal-art"); goalBadge = get("subgoal-progress");
     diagram = get("cube"); dock = get("keys"); panel = get("panel"); statusLine = get("message"); gauge = get("gauge");
     freePicker = get("free-picker"); undo = get("undo"); next = get("next"); peek = get("peek");
   }
@@ -98,13 +110,19 @@ export function mountGame(root, { preview = false, free = false } = {}) {
   function setQuest(selected, restore = false, sandbox = false) {
     cancelAnimationFrame(frame);
     quest = selected;
+    introActive = false;
+    feedbackFocus = [];
     draftMode = sandbox;
     board = prepare(quest, progress.colorOffset);
     cube = board.cube;
     if (free) {
       const source = scramble({seed, length:12});
       cube = new Cube().apply(source.moves);
-      board = {cube, setupMoves:source.moves, keeps:finalCornersDone, damage:() => [], allowed:() => true, plan:[]};
+      const pieces = [...EDGES,...CORNERS];
+      board = {...board,cube,setupMoves:source.moves,keeps:finalCornersDone,
+        previewStickers:pieces.flatMap(pos => [...pos].map(face => pos + ":" + face)),
+        progress:state => ({value:pieces.filter(pos => state.isSolved(pos)).length,total:pieces.length}),
+      };
     }
     if (draftMode) board = {...board, keeps:() => false, damage:() => [], allowed:() => true};
     history = [];
@@ -135,10 +153,11 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     }
     progress.current = quest.id;
     closePanel();
-    chapterLabel.textContent = free ? "フリー挑戦" : draftMode ? "盤面を作る" : `チャプター ${quest.chapterId}`;
+    chapterLabel.textContent = free ? "フリー挑戦" : draftMode ? "盤面を作る" :
+      `章 ${quest.chapterId}${quest.stage ? " · " + stageNames[quest.stage] : ""}`;
     root.querySelector("[data-title]").textContent = quest.title;
     prompt.textContent = quest.copy.prompt;
-    prompt.classList.toggle("mg-prompt-long", [...quest.copy.prompt].length > 46);
+    goalPreview.innerHTML = cubeSvg(board.target,previewOptions(quest,board));
     peek.hidden = !quest.camera.peekViews.length;
     freePicker.hidden = !(free || draftMode);
     freePicker.textContent = `面を選ぶ · ${labels[group]}`;
@@ -146,6 +165,8 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     draw();
     refresh();
     writeProgress();
+    if (!preview && !free && !draftMode && (quest.stage === "A" || quest.mechanic === "combo") &&
+      (!restore || !progress.introductions.includes(quest.id))) void showIntroduction();
   }
 
   const comboSequence = () => Array.from({length:quest.goal.params.repeats}, () => macros[quest.goal.params.macro]).flat();
@@ -159,7 +180,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
 
   function draw(camera = view, token, fraction = 0) {
     const slot = quest.camera.showWorkSlot && board.work ? slotAt(cube, board.work) : null;
-    const focus = broken.length ? broken : quest.camera.showFocus ? board.focus : [];
+    const focus = broken.length ? broken : feedbackFocus.length ? feedbackFocus : quest.camera.showFocus ? board.focus : [];
     const targets = quest.targetStickers ?? [];
     const focusStickers = (heatmap || (quest.mechanic === "spot" && (showGuide || status === "complete"))) ? targets.map(asSticker) : [];
     const destMode = quest.camera.destinationCueMode;
@@ -252,7 +273,14 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     strip.classList.toggle("mg-guard", status === "guard");
     track.style.setProperty("--progress", `${progress.completed.length/allQuests.length*100}%`);
     track.setAttribute("aria-valuenow", progress.completed.length);
-    const base = {spot:"色とピースの形を見てみよう。",combo:"光った順にタップ。",choice:"当てはまる作戦を選ぼう。",mission:"タップで盤面を動かそう。"};
+    const unit = board.progress(cube);
+    const goalCount = quest.mechanic === "combo" && !draftMode ? {value:Math.floor(combo/4),total:quest.goal.params.repeats} :
+      !unit.total ? {value:Number(status === "complete"),total:1} : unit;
+    const unitLabel = quest.mechanic === "combo" && !draftMode ? "セット" : quest.goalPreview.label;
+    goalBadge.textContent = `${unitLabel} ${goalCount.value} / ${goalCount.total}`;
+    goalBadge.dataset.value = goalCount.value;
+    goalBadge.dataset.total = goalCount.total;
+    const base = {spot:"色とピースの形を見てみよう。",combo:"光った順に、4手で1セット。",choice:"見本に近づく作戦を選ぼう。",mission:"見本と今の盤面を見比べよう。"};
     statusLine.textContent = message || (free ? "6面の色をそろえよう。" : base[quest.mechanic]);
     gauge.hidden = !(free || (!draftMode && (quest.mechanic === "combo" || quest.guard.reassuranceGauge)));
     if (free) setTimerText();
@@ -298,6 +326,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     playing = true;
     hint = null;
     showGuide = false;
+    feedbackFocus = [];
     setStatus("ready");
     refresh();
     await orbit(quest.camera.view);
@@ -312,11 +341,30 @@ export function mountGame(root, { preview = false, free = false } = {}) {
       broken = board.damage(cube);
       if (broken.length) setStatus("guard", quest.copy.guardTriggered);
       else if (board.keeps(cube)) finish();
+      else if (!free && !draftMode && quest.mechanic === "mission") describeTurn(before,tap);
     }
     playing = false;
     draw();
     refresh();
     writeProgress();
+  }
+
+  function describeTurn(before, tap) {
+    const initial = board.progress(before);
+    if (!initial.missing.length) return;
+    const reverse = inverse(expand(tap)).join(" ");
+    const expected = shortest(quest,board,before,3)?.[0];
+    const score = board.progress(cube).value;
+    const movedAway = score < initial.value || expected && expand(expected).join(" ") === reverse;
+    if (score > initial.value) return;
+    const changed = initial.missing.map(pos => board.target.piece(pos)).find(piece => piece.length > 1 &&
+      pieceKey(before.locate(piece) ?? "") !== pieceKey(cube.locate(piece) ?? ""));
+    const at = changed && cube.locate(changed);
+    const zone = at?.includes("D") ? "下段" : at?.includes("U") ? "上段" : "中段";
+    if (!at && !movedAway) return;
+    if (at) feedbackFocus = [at];
+    const observation = at ? "目当てのピースが" + zone + "へ動いたよ。" : "見本から離れたよ。";
+    setStatus("ready", observation + (movedAway ? "逆向きか「1手戻す」で試そう。" : "見本と色を比べてみよう。"));
   }
 
   async function rewind() {
@@ -325,6 +373,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     const moves = expand(item.tap);
     tokens.splice(tokens.length-moves.length);
     playing = true;
+    feedbackFocus = [];
     broken = [];
     hint = null;
     setStatus("ready", "1手戻したよ。次の一手を試そう。");
@@ -436,6 +485,46 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     refresh();
   }
 
+  async function showIntroduction() {
+    const current = quest;
+    const chapter = campaign.chapters.find(item => item.id === quest.chapterId);
+    const example = quest.demo;
+    const path = example?.moves ?? (shortest(quest,board,board.cube,2) ?? []).flatMap(expand);
+    let sample = board.demo ?? board.cube;
+    const title = example ? "この4手で、白い角が入る" : "今回のゴールはこの形！";
+    const text = example?.text ?? chapter?.intro ?? quest.copy.prompt;
+    const options = previewOptions(quest,board);
+    const large = cubeSvg(board.target,options);
+    introActive = true;
+    panel.hidden = false;
+    panel.innerHTML = `<section class="mg-intro" role="dialog" aria-modal="true" aria-labelledby="mg-intro-title" data-intro data-phase="before">
+      <span class="mg-intro-kicker">${safe(example ? "コンボのお手本" : chapter?.title ?? quest.title)}</span>
+      <h2 id="mg-intro-title">${title}</h2><p>${safe(text)}</p>
+      <figure class="mg-intro-goal"><figcaption>完成見本</figcaption>${large}</figure>
+      <div class="mg-demo"><div><span>動かす前</span>${cubeSvg(sample,{...options,dim:false})}</div><span aria-hidden="true">→</span>
+      <div><span data-demo-caption>お手本</span><div data-demo-board></div></div></div>
+      ${control("start-intro","","さぁ、やってみよう！",' disabled')}
+    </section>`;
+    const intro = panel.querySelector("[data-intro]");
+    const stage = intro.querySelector("[data-demo-board]");
+    const paint = (token, fraction) => {
+      stage.innerHTML = cubeSvg(sample,{...options,dim:false,token,fraction,showCue:false});
+    };
+    paint();
+    await animate(340, () => {});
+    for (const token of path) {
+      if (aborted || current !== quest) return;
+      intro.dataset.phase = "moving";
+      await animate(path.length === 1 ? 560 : 210, fraction => paint(token,fraction));
+      sample = sample.turn(token);
+    }
+    if (aborted || current !== quest) return;
+    stage.innerHTML = cubeSvg(sample,options);
+    intro.dataset.phase = "after";
+    intro.querySelector("[data-demo-caption]").textContent = "動かしたあと";
+    intro.querySelector("[data-start-intro]").disabled = false;
+  }
+
   function closePanel() {
     panel.hidden = true;
   }
@@ -464,6 +553,16 @@ export function mountGame(root, { preview = false, free = false } = {}) {
   }
 
   function click(event) {
+    if (introActive) {
+      const start = event.target.closest("[data-start-intro]");
+      if (start && !start.disabled) {
+        introActive = false;
+        if (!progress.introductions.includes(quest.id)) progress.introductions.push(quest.id);
+        closePanel();
+        writeProgress();
+      }
+      return;
+    }
     if (event.target.closest("[data-cube]")) return spot(event);
     const button = event.target.closest("button");
     if (!button || !strip.contains(button)) return;
@@ -507,7 +606,8 @@ export function mountGame(root, { preview = false, free = false } = {}) {
   }
 
   function previewChange(event) {
-    const {quest: selected, sandbox, heatmap: showHeatmap} = event.detail;
+    const {quest: selected, sandbox, heatmap: showHeatmap, introduction} = event.detail;
+    if (introduction && !playing && !introActive && !draftMode && (quest.stage === "A" || quest.demo)) return showIntroduction();
     heatmap = showHeatmap;
     if (selected) setQuest(selected, false, sandbox);
     else { draw(); refresh(); }
@@ -519,9 +619,9 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     seed = param !== null && /^\d+$/.test(param) && Number(param) <= 0xffffffff ? Number(param) : undefined;
     setQuest({
       id:"free", chapterId:0, title:"全面完成チャレンジ", mechanic:"mission", controls:[], macroMode:"locked",
-      setup:{inverseMoves:[]}, goal:{id:"final-corners",params:{}}, guard:{id:"none",reassuranceGauge:false},
+      setup:{inverseMoves:[]}, goal:{id:"final-corners",params:{}}, goalPreview:{view:"front",label:"ピース"}, guard:{id:"none",reassuranceGauge:false},
       camera:{view:defaultView,peekViews:["back","bottom"],showWorkSlot:false,showFocus:false,destinationCueMode:"never"},
-      copy:{prompt:"面を選び、タップだけで6面をそろえよう。",tip:"面を選んでから、時計回り・反時計回り・半回転のボタンを使います。最初の回転から時間を計ります。"},
+      copy:{prompt:"6面がそれぞれ同じ色になるのがゴール。正面だけでなく、裏と底の色も確認しよう。",tip:"面を選んでから、時計回り・反時計回り・半回転のボタンを使います。最初の回転から時間を計ります。"},
     });
   } else setQuest(allQuests.find(item => item.id === progress.current) ?? allQuests[0], !preview);
   root.addEventListener("click", click);

@@ -7,7 +7,7 @@ import { setTimeout as poll } from "node:timers/promises";
 import { createServer } from "vite";
 import { Cube, inverse } from "../src/engine/cube.js";
 import { scramble } from "../src/engine/scramble.js";
-import { expand, prepare, shortest, verifyCampaign } from "../src/scenarios/model.js";
+import { expand, prepare, promptLimit, shortest, verifyCampaign } from "../src/scenarios/model.js";
 import { scenarioSave } from "../vite.config.js";
 
 const campaign = JSON.parse(await readFile(new URL("../src/scenarios/campaign.json", import.meta.url)));
@@ -116,6 +116,8 @@ try {
     const point = await evaluate(`(() => {
       const node=document.querySelector(${JSON.stringify(selector)});
       if (!node) return null;
+      const bounds=node.getBoundingClientRect();
+      if(bounds.bottom>innerHeight || bounds.top<0) node.scrollIntoView({block:"nearest"});
       const {x,y,width,height}=node.getBoundingClientRect();
       const hit=document.elementFromPoint(x+width/2,y+height/2);
       return hit && (hit === node || node.contains(hit)) ? {x:x+width/2,y:y+height/2} : null;
@@ -146,21 +148,57 @@ try {
       catch { return false; }
     }, "new game document after reload");
   }
+  async function introduction(quest) {
+    const info = () => evaluate(`(() => {
+      const card=document.querySelector('[data-intro]');
+      if (!card || card.closest('[hidden]')) return null;
+      const board=card.querySelector('[data-demo-board]');
+      return {phase:card.dataset.phase,svg:board?.querySelector('svg')?.innerHTML,
+        model:Boolean(card.querySelector('.mg-intro-goal svg')),
+        disabled:card.querySelector('[data-start-intro]').disabled,
+        onScreen:card.getBoundingClientRect().bottom<=innerHeight};
+    })()`);
+    const before = await info();
+    if (quest.stage !== "A" && quest.mechanic !== "combo") {
+      assert.equal(before,null,quest.id);
+      return;
+    }
+    assert.ok(before?.model && before.svg && before.disabled && before.onScreen,quest.id);
+    assert.equal(before.phase,"before",quest.id);
+    await advance(6,100);
+    assert.equal((await info()).phase,"moving",quest.id);
+    assert.equal((await info()).disabled,true,quest.id);
+    await advance(30,100);
+    const after = await info();
+    assert.equal(after.phase,"after",quest.id);
+    assert.notEqual(after.svg,before.svg,quest.id);
+    assert.equal(after.disabled,false,quest.id);
+    await tap("[data-start-intro]");
+    assert.equal(await info(),null,quest.id);
+  }
   async function audit(label, targets = [], previous = []) {
     const report = await evaluate(`(() => {
       const issues=[];
       const root=document.querySelector('[data-game]');
-      const rect=n=>{const {x,y,width,height}=n.getBoundingClientRect();return [x,y,width,height]};
+      const screen=n=>{const {x,y,width,height}=n.getBoundingClientRect();return [x,y,width,height]};
+      const rect=n=>{const [x,y,w,h]=screen(n);return [x,y+scrollY,w,h]};
+      const standard=innerHeight>=740;
       const nodes=[...root.querySelectorAll('[data-dock] button:not([hidden])')];
       const keys=nodes.map(rect);
-      const fits=([x,y,w,h])=>x>=-.1 && y>=-.1 && x+w<=innerWidth+.1 && y+h<=innerHeight+.1;
-      if(document.documentElement.scrollHeight>innerHeight || document.documentElement.scrollWidth>innerWidth) issues.push('page scroll');
-      for(const selector of ['[data-game-header]','[data-cube] svg','[data-dock]']) {
+      const fits=([x,y,w,h])=>x>=-.1 && y>=-.1 && x+w<=innerWidth+.1 && y+h<=(standard?innerHeight:document.documentElement.scrollHeight)+.1;
+      if(standard && document.documentElement.scrollHeight>innerHeight || document.documentElement.scrollWidth>innerWidth) issues.push('page scroll');
+      for(const selector of ['[data-game-header]','[data-cube] svg','[data-dock]','[data-goal-preview] svg','[data-subgoal-progress]']) {
         if(!root.querySelector(selector) || !fits(rect(root.querySelector(selector)))) issues.push(selector+' outside viewport');
       }
       const prompt=root.querySelector('[data-prompt]');
       const range=document.createRange();range.selectNodeContents(prompt);
-      if(new Set([...range.getClientRects()].map(box=>Math.round(box.top))).size>2) issues.push('prompt exceeds two lines');
+      if(standard && new Set([...range.getClientRects()].map(box=>Math.round(box.top))).size>8) issues.push('goal explanation overflows');
+      const preview=root.querySelector('[data-goal-preview] svg');
+      if(!preview?.querySelector('[data-sticker]:not([data-dimmed])') ||
+        !preview?.querySelector('[data-dimmed]') && root.dataset.quest!=='free') issues.push('goal image lacks a visible color mask');
+      const badge=root.querySelector('[data-subgoal-progress]');
+      if(!badge?.textContent.match(/[0-9]+ [/] [0-9]+$/) || Number(badge.dataset.total)<1 ||
+        Number(badge.dataset.value)>Number(badge.dataset.total)) issues.push('missing subgoal progress');
       keys.forEach(([x,y,w,h],i)=>{
         if(!fits(keys[i])||w<47.99||h<47.99||y<innerHeight/2) issues.push('tap target '+i+': '+keys[i]);
         for(const [a,b,c,d] of keys.slice(0,i)){
@@ -171,9 +209,9 @@ try {
       const earlier=${JSON.stringify(previous)};
       if(earlier.length && (earlier.length!==keys.length || keys.some((box,i)=>box.some((value,j)=>Math.abs(value-earlier[i][j])>=2)))) issues.push('dock shifted');
       for(const id of ${JSON.stringify(targets)}){
-        const node=root.querySelector('[data-sticker='+JSON.stringify(id)+']');
+        const node=root.querySelector('[data-cube] [data-sticker='+JSON.stringify(id)+']');
         if(!node){issues.push('hidden sticker '+id);continue}
-        const [x,y,w,h]=rect(node),hit=document.elementFromPoint(x+w/2,y+h/2);
+        const [x,y,w,h]=screen(node),hit=document.elementFromPoint(x+w/2,y+h/2);
         if(w*h<400 || (hit!==node && hit?.closest('[data-sticker]')!==node)) issues.push('sticker hit '+id+' '+w*h+' '+hit?.outerHTML.slice(0,190)+' @ '+[x,y,w,h]);
       }
       return {issues,keys};
@@ -185,7 +223,7 @@ try {
   async function answer(quest, path, before) {
     for (let index = 0; index < path.length; index++) {
       const token = path[index];
-      const selector = quest.mechanic === "spot" ? select("sticker", token) :
+      const selector = quest.mechanic === "spot" ? "[data-cube] " + select("sticker", token) :
         quest.mechanic === "choice" ? select("choice", token) : select("move", token);
       await tap(selector);
       if (index === 0 && quest.mechanic !== "spot") {
@@ -207,8 +245,16 @@ try {
     for (const [index, fixture] of fixtures.entries()) {
       const {quest, path} = fixture;
       assert.equal((await state()).quest, quest.id);
+      await introduction(quest);
+      if (quest.stage === "D") {
+        assert.ok(await evaluate("!document.querySelector('[data-cube] [data-watch-destination], [data-keys] .is-hint')"));
+      }
+      const starting = await evaluate("Number(document.querySelector('[data-subgoal-progress]').dataset.value)");
       const before = await audit(quest.id, quest.targetStickers ?? []);
       await answer(quest, path, before);
+      if (quest.stage === "D") {
+        assert.ok(await evaluate("Number(document.querySelector('[data-subgoal-progress]').dataset.value)") >= starting + 2,quest.id);
+      }
       if (index < fixtures.length - 1) await tap("[data-next]");
       if (index === 4) {
         await reload();
@@ -220,20 +266,21 @@ try {
     await until(async () => (await state().catch(() => ({}))).status === "complete", "restored campaign completion");
     console.log(`Optimal Tap Bot  ${width}×${height}  ${fixtures.length} quests`);
 
-    let guardChecks = 0, fastChecks = 0, peekChecks = 0, hintChecks = 0, ongoingRestoreChecks = 0;
+    let guardChecks = 0, fastChecks = 0, peekChecks = 0, hintChecks = 0, ongoingRestoreChecks = 0, turningFeedback = 0;
     for (const {quest, path} of fixtures) {
       await tap("[data-menu]");
       await tap(select("menu-chapter", quest.chapterId));
       await tap(select("quest-link", quest.id));
+      await introduction(quest);
       const board = prepare(quest, Number((await state()).colorOffset));
       const before = await audit(quest.id, quest.targetStickers ?? []);
       if (quest.mechanic === "spot") {
-        const wrong = await evaluate(`[...document.querySelectorAll('[data-sticker]')].find(node=>{
+        const wrong = await evaluate(`[...document.querySelectorAll('[data-cube] [data-sticker]')].find(node=>{
           const {x,y,width,height}=node.getBoundingClientRect();
           return !${JSON.stringify(quest.targetStickers)}.includes(node.dataset.sticker) &&
             document.elementFromPoint(x+width/2,y+height/2)===node;
         }).dataset.sticker`);
-        await tap(select("sticker", wrong));
+        await tap("[data-cube] " + select("sticker", wrong));
         assert.equal((await state()).status, "retry");
       } else if (quest.mechanic === "choice") {
         const initial = (await state()).board;
@@ -261,6 +308,18 @@ try {
             assert.equal((await state()).board, board.cube.key, quest.id);
             guardChecks++;
           }
+          if (quest.id === "lesson-1-a") {
+            const reverse = inverse(expand(path[0]))[0];
+            await tap(select("move",reverse));
+            await advance();
+            assert.equal((await state()).status,"ready","unprotected wrong turn stays playable");
+            assert.notEqual((await state()).board,board.cube.key);
+            assert.match(await evaluate("document.querySelector('[data-message]').textContent"), /逆向き/);
+            await tap(select("move",path[0]));
+            await advance();
+            assert.equal((await state()).board,board.cube.key);
+            turningFeedback++;
+          }
           const alternate = quest.controls.find(token => token !== path[0] && board.allowed(board.cube.apply(expand(token))) &&
             !board.keeps(board.cube.apply(expand(token))) && shortest(quest, board, board.cube.apply(expand(token)), 5)?.length);
           if (alternate) {
@@ -269,7 +328,7 @@ try {
             await advance();
             await tap("[data-hint]");
             const indicated = await evaluate("document.querySelector('[data-move].is-hint')?.dataset.move");
-            assert.equal(indicated, recovery[0], quest.id);
+            assert.ok(indicated && shortest(quest,board,board.cube.apply(expand(alternate)).apply(expand(indicated)),5)?.length === recovery.length-1,quest.id);
             if (!ongoingRestoreChecks) {
               const moved = (await state()).board;
               await reload();
@@ -300,10 +359,11 @@ try {
         }
       }
       await tap("[data-hint]");
+      if (quest.stage === "D") assert.ok(await evaluate("Boolean(document.querySelector('[data-cube] [data-watch-destination]'))"),quest.id);
       await audit(quest.id + " hint", quest.targetStickers ?? [], before);
       await answer(quest, path, before);
     }
-    assert.ok(guardChecks > 0 && hintChecks > 0 && fastChecks > 0 && peekChecks > 0 && ongoingRestoreChecks > 0);
+    assert.ok(guardChecks > 0 && hintChecks > 0 && fastChecks > 0 && peekChecks > 0 && ongoingRestoreChecks > 0 && turningFeedback > 0);
     console.log(`Chaos & Recovery Tap Bot  ${width}×${height}  ${guardChecks} guards, ${hintChecks} dynamic recoveries, ${peekChecks} peek/burst checks`);
 
     for (let round = 0; round < 20; round++) {
@@ -338,7 +398,29 @@ try {
   await cdp.send("Emulation.setDeviceMetricsOverride", {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await navigate("?editor=1", "[data-studio]");
   const studio = async expression => evaluate(`(() => {const frame=document.querySelector('[data-preview]'); return (${expression});})()`);
-  await until(() => studio("frame.contentDocument.querySelector('[data-game]')?.dataset.quest === " + JSON.stringify(studioFixture.quest.id)), "studio preview");
+  const setField = (name,value) => evaluate(`(() => {
+    const field=document.querySelector('[name='+${JSON.stringify(JSON.stringify(name))}+']');
+    field.value=${JSON.stringify(value)};
+    field.dispatchEvent(new Event(field.matches("select")?"change":"input",{bubbles:true}));
+  })()`);
+  await until(() => studio("Boolean(frame.contentDocument.querySelector('[data-game]'))"), "studio initial preview");
+  await setField("prompt","F'をタップして回そう。");
+  await until(() => evaluate("document.querySelector('[data-tutorial-copy]').dataset.valid === 'false'"),"work instruction flagged");
+  await setField("prompt",fixtures[0].quest.copy.prompt);
+  await until(() => evaluate("document.querySelector('[data-tutorial-copy]').dataset.valid === 'true' && document.querySelector('[data-tutorial-curve]').dataset.valid === 'true'"),"difficulty and copy valid");
+  const longerGuide = "見本の白い角を探そう。手前の角だけでなく、となりに並ぶエッジの色にも注目してね。白と横の二色が見本のようにそろえば、今回のゴールは完成だよ。";
+  assert.ok([...longerGuide].length > 60);
+  await setField("prompt",longerGuide);
+  await until(() => studio(`frame.contentDocument.querySelector('[data-prompt]').textContent===${JSON.stringify(longerGuide)}`),"longer guide rendered");
+  assert.equal(await evaluate("document.querySelector('[data-ux]').dataset.valid"),"true");
+  assert.equal(await evaluate("document.querySelector('[data-tutorial-copy]').dataset.valid"),"true");
+  await setField("prompt",fixtures[0].quest.copy.prompt);
+  await setField("stage","B");
+  await until(() => evaluate("document.querySelector('[data-tutorial-curve]').dataset.valid === 'false'"),"broken curve flagged");
+  await setField("stage","A");
+  await until(() => evaluate("document.querySelector('[data-tutorial-curve]').dataset.valid === 'true'"),"difficulty restored");
+  await setField("quest",studioFixture.quest.id);
+  await until(() => studio("frame.contentDocument.querySelector('[data-game]')?.dataset.quest === " + JSON.stringify(studioFixture.quest.id)), "studio spot preview");
   for (const [width,height] of [...sizes].reverse()) {
     await tap(select("frame-size", width));
     await until(() => studio(`frame.contentWindow.innerWidth===${width} && frame.contentWindow.innerHeight===${height}`), "exact studio viewport");
@@ -355,7 +437,7 @@ try {
     await touchPoint(point);
   }
   const previewState = () => studio("({...frame.contentDocument.querySelector('[data-game]').dataset})");
-  await tapPreview(select("sticker",studioFixture.path[0]));
+  await tapPreview("[data-cube] " + select("sticker",studioFixture.path[0]));
   assert.equal((await previewState()).status,"complete","real preview touch");
   await tap("[data-sandbox]");
   await until(() => studio("!frame.contentDocument.querySelector('[data-free-picker]').hidden"), "sandbox controls");
@@ -367,24 +449,26 @@ try {
   await tap("[data-capture]");
   await until(() => studio("frame.contentDocument.querySelector('[data-free-picker]').hidden"), "capture restores simulator");
   assert.equal((await previewState()).board,captured.board,"captured start board");
-  const setField = (name,value) => evaluate(`(() => {
-    const field=document.querySelector('[name='+${JSON.stringify(JSON.stringify(name))}+']');
-    field.value=${JSON.stringify(value)};
-    field.dispatchEvent(new Event(field.matches("select")?"change":"input",{bubbles:true}));
-  })()`);
-  await setField("prompt","上".repeat(61));
+  await setField("prompt","上".repeat(promptLimit+1));
   await until(() => evaluate("document.querySelector('[data-proof]').dataset.valid === 'false'"), "prompt schema warning");
-  assert.equal(await evaluate("document.querySelector('[data-counter]').textContent"),"61 / 60");
+  assert.equal(await evaluate("document.querySelector('[data-counter]').textContent"),`${promptLimit+1} / ${promptLimit}`);
   await setField("prompt",studioFixture.quest.copy.prompt);
   await until(() => evaluate("document.querySelector('[data-proof]').dataset.valid === 'true'"), "prompt recovery");
   await setField("view","bottom");
   await until(() => evaluate("document.querySelector('[data-visibility]').dataset.valid === 'false'"), "hidden target detection");
   await setField("view","front");
   await until(() => evaluate("document.querySelector('[data-visibility]').dataset.valid === 'true'"), "visible target recovery");
+  await evaluate(`(() => {
+    const checkbox=document.querySelector('[name="mask:U:U"]');
+    checkbox.checked=true;
+    checkbox.dispatchEvent(new Event("change",{bubbles:true}));
+  })()`);
+  await until(() => studio("Boolean(frame.contentDocument.querySelector('[data-goal-preview] [data-sticker=\"U:U\"]:not([data-dimmed])'))"),"edited goal mask");
+  assert.equal(await evaluate("document.querySelector('[data-goal-audit]').dataset.valid"),"true");
   await tap("[data-save]");
   await until(() => evaluate("document.querySelector('[data-file-status]').textContent.includes('保存しました')"), "save to a test campaign file");
   const saved = JSON.parse(await readFile(savedPath,"utf8"));
-  assert.equal(prepare(saved.chapters[0].quests[0]).cube.key,captured.board);
+  assert.equal(prepare(saved.chapters[0].quests.find(item => item.id === studioFixture.quest.id)).cube.key,captured.board);
   const refused = await fetch(new URL("/__api/scenarios",site), {
     method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({chapters:[]}),
   });
