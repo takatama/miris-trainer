@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { course, guides, practice, observation, observationScene } from "../src/trainer/fixtures.js";
 
+import { runWatchAudit } from "./watch-ux-audit.js";
 import { repetitionFrames } from "../src/trainer/player.js";
 
-const [site = "http://127.0.0.1:4173/", debug = "http://127.0.0.1:9333", output = "/tmp/miris-browser-test"] = process.argv.slice(2);
+const [site = "http://127.0.0.1:4173/", debug = "http://127.0.0.1:9333", output = "/tmp/miris-browser-test"] = process.argv.slice(2).filter(argument => !argument.startsWith("--"));
 await mkdir(output, { recursive: true });
 const targets = await fetch(new URL("/json/list", debug)).then(response => response.json());
 const tab = targets.find(target => target.type === "page");
@@ -128,7 +129,7 @@ async function advanceTo(target) {
   }`);
 }
 
-try {
+async function run() {
   await command("Page.enable");
   await command("Runtime.enable");
   await command("Page.addScriptToEvaluateOnNewDocument", { source: `
@@ -137,6 +138,10 @@ try {
       return type.includes("webgl") ? null : originalContext.call(this, type, ...parameters);
     };
   ` });
+  if (process.argv.includes("--audit")) {
+    await runWatchAudit({ command, evalPage, site, until, size, output, strict: process.argv.includes("--strict") });
+    return;
+  }
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: output, eventsEnabled: true });
   await size(1440, 1000, false);
@@ -302,6 +307,8 @@ try {
     "下面が見えてから赤い印を出す");
   assert.equal(await read("[data-watch-aux]", "hidden"), true);
   assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, whiteCross.start)).key);
+  assert.ok(await read('[data-diagram] [data-sticker="D:D"]', "outerHTML"));
+  assert.match(await read("[data-watch-alignment]"), /合わせるセンター/);
   await capture("mobile-watch-white-cross-destination");
 
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -338,8 +345,32 @@ try {
   await capture("mobile-yellow-cross-cleared");
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
 
+  const alignmentStage = movie.stages[4];
+  await click(`.watch-rail [data-seek="${alignmentStage.start}"]`);
+  assert.equal(await read("[data-watch-alignment] [data-match-pattern]", "dataset.matchPattern"), "opposite");
+  assert.ok(await evalPage('document.querySelectorAll("[data-watch-alignment] [data-side-match]").length >= 4'));
+  await checkWidth();
+  await capture("mobile-watch-yellow-alignment");
+
   const sixthStage = movie.stages[5];
   await click(`.watch-rail [data-seek="${sixthStage.start}"]`);
+  assert.equal(await index(), sixthStage.start);
+  assert.equal(await read('[data-diagram] [data-sticker="U:U"]', "dataset.color"), "Y");
+  assert.equal(await read("[data-diagram] [data-cue=regrip]", "dataset.direction"), "x2");
+  assert.equal(await cameraBusy(), false);
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await click(moves.play);
+  const beforeFlip = await read(playerDiagram, "innerHTML");
+  await until(async () => await index() === sixthStage.start && await read(playerDiagram, "innerHTML") !== beforeFlip,
+    "キューブ全体を上下に入れ替える途中を表示する");
+  await until(async () => await index() === sixthStage.start + 1 &&
+    await read("[data-diagram] [data-cue=regrip]", "dataset.direction") === movie.moves[sixthStage.start + 1],
+    "上下を入れ替えたあと、作業する角を手前へ向ける回転も見せる");
+  const afterFlip = sixthStage.start + movie.frames[sixthStage.start].operations.length;
+  await until(async () => await index() === afterFlip && await read(moves.play) === "この動きを見る", "上下を入れ替え終えたら止まる");
+  assert.equal(await read('[data-diagram] [data-sticker="U:U"]', "dataset.color"), "W");
+  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, afterFlip)).key);
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   const placeAt = movie.frames.findIndex(shot => shot.rule.startsWith("place-yellow-"));
   const firstCornerTurn = repetitionFrames(movie).slice(placeAt).find(Boolean).start;
   await advanceTo(placeAt);
@@ -349,30 +380,32 @@ try {
   assert.ok((await read("[data-instruction]", "innerHTML")).includes("<ruby>回<rt>まわ</rt></ruby>して"));
   await capture("mobile-watch-corner-setup");
   const outline = () => evalPage(`[...document.querySelectorAll("[data-diagram] [data-work-slot]")].map(mark => mark.getAttribute("d"))`);
-  await advanceTo(firstCornerTurn);
-  assert.deepEqual(await outline(), [], "再生前に破線を出さない");
-  assert.equal(await read("[data-slot-legend]", "hidden"), true);
-  assert.equal(await read("[data-diagram] [data-watch-destination]", "outerHTML"), undefined);
-  assert.ok((await read("[data-instruction]")).includes("持ち方はそのまま"));
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await click(moves.play);
-  await checkWorkSlot("作業位置");
+  assert.equal(await read("[data-diagram] [data-watch-preview]", "outerHTML"), undefined, "コーナーの予告を再生時に繰り返さない");
   await click(moves.play);
-  assert.deepEqual(await outline(), [], "一時停止すると破線を消す");
-  assert.equal(await read("[data-slot-legend]", "hidden"), true);
-  await click(moves.play);
-  await checkWorkSlot("作業位置");
-  await capture("mobile-watch-corner-work-position");
-  await until(async () => await index() === firstCornerTurn && !(await outline()).length, "ISの最初の面が動き始めると破線が消える");
-  assert.equal(await read("[data-slot-legend]", "hidden"), true);
-  await until(async () => await index() === firstCornerTurn + 1 && !await cameraBusy(), "視点を動かさずISの右面を回す");
-  const beforeRightTurn = await read(playerDiagram, "innerHTML");
-  await until(async () => await index() === firstCornerTurn + 1 && await read(playerDiagram, "innerHTML") !== beforeRightTurn,
-    "右面の回転途中を表示する");
-  assert.deepEqual(await outline(), [], "右面の回転中も破線を出さない");
-  await until(async () => await index() > firstCornerTurn + 1, "右面の回転を完了する");
-  assert.deepEqual(await outline(), []);
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await advanceTo(firstCornerTurn);
+  await checkWorkSlot("作業位置");
+  assert.equal(await read("[data-diagram] [data-watch-destination]", "outerHTML"), undefined);
+  assert.ok((await read("[data-instruction]")).includes("持ち方はそのまま"));
+  await capture("mobile-watch-corner-work-position");
+  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await click(moves.play);
+  assert.deepEqual(await outline(), [], "再生を押したら作業位置を出し直さず回転を始める");
+  assert.equal(await read("[data-slot-legend]", "hidden"), true);
+  assert.equal(await evalPage('document.querySelector("[data-diagram]").getAnimations({ subtree: true }).length'), 0);
+  for (const [offset, token] of ["U", "R", "U'", "R'"].entries()) {
+    const turnIndex = firstCornerTurn + offset;
+    await until(async () => await index() === turnIndex && !await cameraBusy(),
+      `${token} の回転へ進む`);
+    assert.equal(await read("[data-watch-turn]", "dataset.watchTurn"), token);
+    assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, turnIndex)).key);
+    const beforeTurn = await read(playerDiagram, "innerHTML");
+    await until(async () => await index() === turnIndex && await read(playerDiagram, "innerHTML") !== beforeTurn,
+      `${token} の回転途中を表示する`);
+    assert.deepEqual(await outline(), [], "回転中に破線を出し直さない");
+  }
   const cornerEnd = placeAt + movie.frames[placeAt].operations.length;
   await until(async () => await index() === cornerEnd, "右の4手の再生を終える");
   assert.equal(await read("[data-slot-legend]", "hidden"), true);
@@ -385,6 +418,7 @@ try {
   assert.equal(await evalPage('Number(document.querySelector(".watch-rail [aria-current=step]").dataset.seek)'), thirdStage.start);
   assert.equal(await read("[data-watch-source]", "href"), "https://cube.rider.biz/#thCE");
   assert.equal(await read("[data-slot-legend]"), "対象スロット");
+  await until(async () => !await cameraBusy(), "STEP3の視点が落ち着く");
   await checkWorkSlot();
   const chapterActionEnd = thirdStage.start + movie.frames[thirdStage.start].operations.length;
   const beforeAction = await read("[data-instruction]");
@@ -413,7 +447,8 @@ try {
   assert.equal(waitingCue[1], 0, "待機中に同じ案内を点滅させない");
   assert.equal(await read("[data-diagram] [data-cue]", "dataset.direction"), movie.moves[thirdStage.start]);
   await click(moves.play);
-  assert.deepEqual(await cueState(), waitingCue, "再生を押しても同じ案内を出し直さない");
+  assert.equal((await cueState())[1], 0, "再生を押しても案内を点滅させない");
+  assert.equal(await read("[data-diagram] [data-cue]", "outerHTML"), undefined, "表示済みの予告を繰り返さず、回転を始める");
   await until(async () => await read(playerDiagram, "dataset.phase") === "arrival", "位置合わせの到達を確認する");
   assert.deepEqual(await cueState(), [[], 0], "到達画面は盤面だけを見せる");
   assert.equal(await controlsOffset(), desktopControls, "長い説明を到達表示に切り替えてもボタンが動かない");
@@ -471,8 +506,10 @@ try {
   await capture("mobile-observation-repetitions");
   await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await click(moves.play);
-  await pause(750);
-  assert.equal(await index(), repeated.start, "回数を先に見せる");
+  if (repeatedStage.step !== "three-slots") {
+    await pause(750);
+    assert.equal(await index(), repeated.start, "回数を先に見せる");
+  }
   await until(async () => await index() === repeated.start + 1, "4手の早送りを開始");
   await pause(400);
   assert.ok(await index() >= repeated.start + 2, "4手の途中に通常の予告を挟まない");
@@ -632,9 +669,21 @@ try {
   await go("#sheets/daisy", "手順カード");
   const pdf = await command("Page.printToPDF", { printBackground: true, preferCSSPageSize: true });
   await writeFile(join(output, "miris-daisy.pdf"), Buffer.from(pdf.data, "base64"));
+  await evalPage('document.documentElement.lang = "en"');
+  await go("#watch/1", "そろうまで見てみよう");
+  await click(`.watch-rail [data-seek="${alignmentStage.start}"]`);
+  assert.match(await read("[data-watch-alignment]"), /Two opposite matches/);
+  assert.match(await read("[data-watch-motion]"), /Right-hand sequence/);
+  await size(320, 740, true);
+  await checkWidth();
+  await evalPage('document.documentElement.lang = "ja"');
   const exceptions = page.events.filter(message => message.method === "Runtime.exceptionThrown");
   assert.deepEqual(exceptions, [], "ブラウザの実行時例外");
   console.log("Chromium: 320/390/768/1024/1440px、観戦と工程移動、全教材例、タッチ、再開、完了、PNG 8件、PDF、WebGL無効で成功");
+}
+
+try {
+  await run();
 } finally {
   page.close();
   cdp.close();

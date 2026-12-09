@@ -130,6 +130,27 @@ function yellowPlacement(cube, action) {
   return { destination: finish ? beforePosition(finish) : undefined, detour };
 }
 
+const alignmentSides = ["F", "R", "B", "L"];
+
+export function yellowSideMatches(cube) {
+  const compare = state => alignmentSides.map(face => {
+    const edge = state.sticker(`U${face}`, face);
+    const center = state.center(face);
+    return { face, edge, center, matches: edge === center };
+  });
+  const current = compare(cube);
+  let best = { token: "", sides: current };
+  const count = sides => sides.filter(side => side.matches).length;
+  for (const token of ["U", "U'", "U2"]) {
+    const sides = compare(cube.turn(token));
+    if (count(sides) > count(best.sides)) best = { token, sides };
+  }
+  const matched = best.sides.map((side, index) => side.matches ? index : -1).filter(index => index >= 0);
+  const pattern = matched.length === 4 ? "all" : matched.length === 2 ?
+    (matched[1] - matched[0] === 2 ? "opposite" : "adjacent") : "none";
+  return { current, ...best, pattern };
+}
+
 export function observationScene(cube, action, includeDestination = true) {
   let moving = action?.focus ?? [];
   let cornerSetup;
