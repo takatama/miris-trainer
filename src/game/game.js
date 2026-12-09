@@ -4,7 +4,7 @@ import { Cube, CORNERS, EDGES, inverse, pieceKey } from "../engine/cube.js";
 import { finalCornersDone, slotAt } from "../engine/conditions.js";
 import { scramble } from "../engine/scramble.js";
 import { solve } from "../engine/solver.js";
-import { cubeSvg, dragView, orbitView, transitionView } from "../trainer/diagram.js";
+import { cubeSvg, dragView, mirisView, orbitView, transitionView } from "../trainer/diagram.js";
 import { ruby } from "../trainer/reading.js";
 import { compress, expand, faces, hasIntroduction, macros, moveTokens, prepare, shortest } from "../scenarios/model.js";
 
@@ -29,16 +29,23 @@ const control = (attribute, value, label, addition = "") =>
   `<button type="button" data-${attribute}="${safe(value)}"${addition}>${label}</button>`;
 
 function moveLabel(token) {
-  if (Object.hasOwn(macros, token)) return [token === "IS" ? "右の4手" : "左の4手", "⚡"];
-  const base = baseOf(token);
-  if (base === "U" && !token.endsWith("2")) return [token === "U" ? "上を左へ" : "上を右へ", token === "U" ? "←" : "→"];
-  return [labels[base], token.endsWith("2") ? "↻½" : token.endsWith("'") ? "↶" : "↻"];
+  if (token === "IS") return "右の4手";
+  if (token === "MIRIS") return "左の4手";
+  return labels[baseOf(token)];
+}
+
+function orderedControls(tokens) {
+  if (!tokens.includes("IS") || !tokens.includes("MIRIS")) return tokens;
+  const faces = tokens.filter(token => token !== "IS" && token !== "MIRIS");
+  return faces.length === 4 ? [...faces.slice(0,3),"MIRIS",faces[3],"IS"] : [...faces,"MIRIS","IS"];
 }
 
 function moveButton(token) {
-  const [label, arrow] = moveLabel(token);
-  return control("move", token, `<span class="mg-key-symbol"><span aria-hidden="true">${arrow}</span> <b>${token}</b></span><span>${label}</span>`,
-    ` aria-label="${safe(label + " " + token)}"`);
+  const label = moveLabel(token);
+  const symbol = token === "MIRIS" ? "MirIS" : token;
+  return control("move",token,
+    `<span class="mg-move-preview" data-move-preview aria-hidden="true"></span><span class="mg-key-copy"><b>${symbol}</b><span>${label}</span></span>`,
+    ` aria-label="${safe(label + " " + symbol)}"`);
 }
 
 function explainMove(quest, board) {
@@ -91,7 +98,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
   let status, message, combo, history, tokens, hint, showGuide, broken, clockStart, clockStop, draftMode;
   let menuChapter, heatmap, gaugeRoute, introActive, feedbackFocus, walkthrough;
   let drag, ignoreDiagramClick, touchTap;
-  let goalPreview, goalBadge, reference;
+  let goalPreview, goalBadge, reference, movePreviewStamp;
   let strip, prompt, chapterLabel, track, diagram, dock, panel, statusLine, gauge, freePicker, undo, next, peek;
 
   const writeProgress = () => {
@@ -148,6 +155,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
   function setQuest(selected, restore = false, sandbox = false) {
     cancelAnimationFrame(frame);
     delete diagram.dataset.orbiting;
+    delete diagram.dataset.mirisRegrip;
     quest = selected;
     introActive = false;
     drag = null;
@@ -216,10 +224,26 @@ export function mountGame(root, { preview = false, free = false } = {}) {
   const comboSequence = () => Array.from({length:quest.goal.params.repeats}, () => macros[quest.goal.params.macro]).flat();
 
   function updateControls() {
+    const tokens = free || draftMode ? [group, group + "'", group + "2"] : orderedControls(quest.controls);
     dock.innerHTML = !free && !draftMode && quest.mechanic === "choice" ?
       quest.choices.map((choice, index) => control("choice", index, safe(choice.label))).join("") :
-      (free || draftMode ? [group, group + "'", group + "2"] : quest.controls).map(moveButton).join("");
+      tokens.map(moveButton).join("");
     dock.dataset.count = dock.childElementCount;
+    dock.classList.toggle("mg-macro-pair",tokens.includes("IS") && tokens.includes("MIRIS"));
+    movePreviewStamp = null;
+  }
+
+  function updateMovePreviews() {
+    const stamp = cube.key + ":" + view;
+    if (movePreviewStamp === stamp) return;
+    movePreviewStamp = stamp;
+    for (const button of dock.querySelectorAll("[data-move]")) {
+      const move = button.dataset.move;
+      const token = move === "IS" ? "R" : move === "MIRIS" ? "L'" : move;
+      button.querySelector("[data-move-preview]").innerHTML = cubeSvg(cube,{
+        view,token,miniature:true,compact:true,tight:true,shadow:false,dim:true,
+      });
+    }
   }
 
   function draw(camera = view, token, fraction = 0) {
@@ -282,10 +306,10 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     draw();
   }
 
-  async function replay(moves) {
+  async function replay(moves, duration = moves.length > 1 ? 110 : 175) {
     for (const token of moves) {
       if (aborted) return;
-      await animate(moves.length > 1 ? 110 : 175, t => draw(view, token, t*t*(3-2*t)));
+      await animate(duration, t => draw(view, token, t*t*(3-2*t)));
       cube = cube.turn(token);
       draw();
     }
@@ -327,6 +351,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
   function refresh() {
     Object.assign(strip.dataset, {quest:quest.id, status, view:Array.isArray(view) ? "custom" : view, board:cube.key, group,
       moves:history.length, colorOffset:progress.colorOffset, busy:String(playing)});
+    updateMovePreviews();
     strip.classList.toggle("heatmap", Boolean(heatmap));
     strip.classList.toggle("mg-guard", status === "guard");
     track.style.setProperty("--progress", `${progress.completed.length/allQuests.length*100}%`);
@@ -387,8 +412,19 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     feedbackFocus = [];
     setStatus("ready");
     refresh();
-    await orbit(quest.camera.view);
-    await replay(expand(tap));
+    const base = quest.camera.view;
+    if (tap === "MIRIS") {
+      diagram.dataset.mirisRegrip = "enter";
+      await orbit(mirisView(base),500);
+      diagram.dataset.mirisRegrip = "turn";
+      await replay(expand(tap),210);
+      diagram.dataset.mirisRegrip = "return";
+      await orbit(base,500);
+      delete diagram.dataset.mirisRegrip;
+    } else {
+      await orbit(base);
+      await replay(expand(tap));
+    }
     if (aborted) return;
     recordTap(tap,before);
     if (quest.mechanic === "combo" && !draftMode) {
@@ -509,7 +545,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     else if (free) {
       try { hint = solve(cube).history.flatMap(moveTokens)[0]; }
       catch { hint = "undo"; }
-      if (hint && hint !== "undo") setStatus("ready", `次は ${moveLabel(hint)[0]} ${hint}。`);
+      if (hint && hint !== "undo") setStatus("ready", `次は ${moveLabel(hint)} ${hint}。`);
     } else if (quest.mechanic === "spot" && quest.targetStickers?.length) {
       const [position, face] = asSticker(quest.targetStickers[0]);
       setStatus("ready", `${viewNames[face]}で${colors[cube.sticker(position,face)]}を探そう。`);
@@ -520,7 +556,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
       setStatus("ready", "光った作戦の動きを見てみよう。");
     } else if (quest.mechanic === "combo") {
       hint = comboSequence()[combo];
-      setStatus("ready", `次は ${moveLabel(hint)[0]} ${hint}。`);
+      setStatus("ready", `次は ${moveLabel(hint)} ${hint}。`);
     } else {
       // Try the live MirIS route first as a bound. The quest can be a partial
       // goal, and only the dock graph can certify the shortest legal tap path.
@@ -537,7 +573,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
         }
       } catch { /* A partial quest can be outside the solver's lesson stage. */ }
       hint = shortest(quest,board,cube,oracleLimit)?.[0] ?? "undo";
-      setStatus("ready", hint === "undo" ? "1手戻すと、クリアへの手順に戻れるよ。" : `次は ${moveLabel(hint)[0]} ${hint}。`);
+      setStatus("ready", hint === "undo" ? "1手戻すと、クリアへの手順に戻れるよ。" : `次は ${moveLabel(hint)} ${hint}。`);
     }
     draw();
     refresh();

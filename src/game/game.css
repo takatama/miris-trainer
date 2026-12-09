@@ -89,9 +89,17 @@ body:has(.mg) > .skip-link, body:has(.studio) > .skip-link { display: none; }
 .mg-keys[data-count="2"] { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .mg-keys[data-count="4"] { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .mg-keys button { display:grid; place-content:center; line-height:1.1; font-weight:780; font-size:11px; padding-inline:4px; }
-.mg-key-symbol { font-size: 16px; letter-spacing: -.04em; margin-bottom: 3px; white-space: nowrap; }
-.mg-key-symbol b { font-family: ui-monospace, monospace; }
-.mg-key-symbol span { color: #2e725d; }
+.mg-keys.mg-macro-pair[data-count="5"] [data-move="IS"] { grid-column:3; }
+.mg-keys button[data-move] {
+  display:flex; align-items:center; justify-content:center; gap:3px; text-align:left;
+}
+.mg-move-preview { flex:0 0 45px; display:block; pointer-events:none; }
+.mg-move-preview svg { display:block; width:45px; height:45px; }
+.mg-key-copy { display:grid; gap:3px; min-width:0; font-size:10px; }
+.mg-key-copy b { font:800 14px/1 ui-monospace, monospace; }
+.mg-key-copy span { overflow-wrap:anywhere; }
+.mg-keys[data-count="4"] .mg-move-preview { flex-basis:50px; }
+.mg-keys[data-count="4"] .mg-move-preview svg { width:50px; }
 .mg-dock-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mg-dock-footer button { min-height: 48px; font-weight:850; font-size:13px; }
 .mg-dock-footer [data-next] { background: var(--mg-green); color:white; border-color:var(--mg-green); }

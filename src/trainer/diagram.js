@@ -79,10 +79,12 @@ function regripArrow(project, camera, move, token) {
 
 const faceNames = { U: "上面", D: "下面", F: "正面", B: "背面", R: "右面", L: "左面" };
 
-function layerCue(cube, project, camera, move, token) {
+function layerCue(cube, project, camera, move, token, miniature = false) {
   const axis = [0, 1, 2].map(i => Number(i === move.axis));
   const sides = FACES.filter(face => !dot(axis, faceNormals[face]));
-  const visible = sides.filter(face => dot(faceNormals[face], camera) >= .28);
+  const visible = sides.filter(face => dot(faceNormals[face], camera) >= (miniature ? .16 : .28));
+  if (miniature && !visible.length) visible.push(...FACES.filter(face =>
+    dot(faceNormals[face],camera) >= .16 && stickerGeometry.some(sticker => sticker.face === face && move.includes(sticker.point))));
   const insetFace = visible.length ? null : sides.reduce((best, face) =>
     dot(camera, faceNormals[face]) > dot(camera, faceNormals[best]) ? face : best, sides[0]);
   const inset = (point, right, up) => `${number(49 + 19 * dot(point, right))},${number(53 - 19 * dot(point, up))}`;
@@ -92,27 +94,29 @@ function layerCue(cube, project, camera, move, token) {
     const right = normal[1] ? [1, 0, 0] : cross([0, 1, 0], normal);
     const up = cross(normal, right);
     const projectCue = insetFace ? point => inset(point, right, up) : project;
-    const direction = scale(cross(axis, normal), -Math.sign(move.turns));
-    const wing = cross(normal, direction);
     const stickers = stickerGeometry.filter(sticker => sticker.face === face);
     const surface = insetFace ? stickers.map(({ position, point }) =>
       `<path d="${plate(projectCue, point, right, up, .438, .10)}" fill="${palette[cube.sticker(position, face)]}"/>`).join("") +
       `<text x="49" y="95" text-anchor="middle" fill="#173d33" font-family="sans-serif" font-size="10" font-weight="700">${faceNames[face]}</text>` : "";
     const triangles = stickers.filter(({ point }) => move.includes(point)).map(({ position, point }) => {
+      const tangent = cross(axis, dot(axis,normal) ? point : normal);
+      if (!Math.hypot(...tangent)) return "";
+      const direction = scale(unit(tangent), -Math.sign(move.turns));
+      const wing = cross(normal, direction);
       const center = add(point, scale(normal, .502));
       const halfTurn = Math.abs(move.turns) === 2;
       const mark = offset => {
-        const tip = projectCue(add(center, scale(direction, offset + (halfTurn ? .15 : .30))));
+        const tip = projectCue(add(center, scale(direction, offset + (halfTurn ? .15 : miniature ? .35 : .30))));
         const base = add(center, scale(direction, offset - (halfTurn ? .13 : .22)));
         const corners = [-1, 1].map(side =>
-          projectCue(add(base, scale(wing, side * (halfTurn ? .16 : .22)))));
-        return `<polygon points="${tip} ${corners.join(" ")}" fill="#173d33" stroke="#fffdf3" stroke-width="${insetFace ? 1 : 2.1}" stroke-linejoin="round"/>`;
+          projectCue(add(base, scale(wing, side * (halfTurn ? .16 : miniature ? .27 : .22)))));
+        return `<polygon points="${tip} ${corners.join(" ")}" fill="#173d33" stroke="#fffdf3" stroke-width="${insetFace ? 1 : miniature ? 3.2 : 2.1}" stroke-linejoin="round"/>`;
       };
       return `<g data-cue-sticker="${position}:${face}">${halfTurn ? mark(-.17) + mark(.17) : mark(0)}</g>`;
     }).join("");
     return surface + triangles;
   }).join("");
-  return `<g data-direction="${token}" data-cue="face" data-cue-placement="${insetFace ? "inset" : "surface"}" aria-hidden="true">${panel}${faces}</g>`;
+  return `<g data-direction="${token}" data-cue="${/^[xyz]/.test(token) ? "regrip" : "face"}" data-cue-placement="${insetFace ? "inset" : "surface"}" aria-hidden="true">${panel}${faces}</g>`;
 }
 
 export function slotView(positions, fallback = "front") {
@@ -160,6 +164,12 @@ function cameraAngles(view) {
 
 function cameraAt(azimuth, elevation) {
   return [Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation), Math.cos(elevation) * Math.cos(azimuth)];
+}
+
+export function mirisView(view) {
+  // The inverse camera rotation shows the same left-front angle as a y' regrip.
+  const elevation = Math.max(-.8, Math.min(.8, cameraAngles(view)[1]));
+  return cameraAt(cameraAngles("front")[0] - Math.PI / 2,elevation);
 }
 
 export function orbitView(from, to, fraction) {
@@ -217,7 +227,7 @@ function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
 
 export function cubeSvg(cube, {
   view, focus = [], work = [], fixedWork = false, focusStickers = [], destination, blocked, token, fraction = 0, dim = false, shadow = true,
-  label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false, pieceMarks = {},
+  label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false, pieceMarks = {}, miniature = false,
 } = {}) {
   view = view ?? slotView(work);
   const camera = unit(cameraVector(view));
@@ -240,6 +250,7 @@ export function cubeSvg(cube, {
   let landing;
   let obstruction;
   for (const { point, face, normal, tangent, vertical, sticker } of cubieFaces) {
+    if (miniature && !sticker) continue;
     const active = Boolean(move?.includes(point));
     const rotate = vector => active && angle ? rotatePoint(vector, move.axis, angle) : vector;
     const outward = rotate(normal);
@@ -297,8 +308,8 @@ export function cubeSvg(cube, {
   }
   planes.sort((a, b) => a.depth - b.depth);
   const shade = shadow && view !== "top" ? '<ellipse cx="180" cy="267" rx="98" ry="12" fill="#40402d" opacity=".08"/><ellipse cx="180" cy="267" rx="73" ry="7" fill="#40402d" opacity=".06"/>' : "";
-  const cue = !showCue || !move || fraction ? "" : /^[xyz]/.test(token) ?
-    regripArrow(project, camera, move, token) : layerCue(cube, project, camera, move, token);
+  const cue = !showCue || !move || fraction ? "" : /^[xyz]/.test(token) && !miniature ?
+    regripArrow(project, camera, move, token) : layerCue(cube, project, camera, move, token, miniature);
   const marker = landing ? destinationCue(...landing, focusCenters) : "";
   const blockedMark = obstruction ? `<g transform="translate(${obstruction.join(" ")})" data-watch-blocked aria-hidden="true">
     <path d="M-7 -7 L7 7 M7 -7 L-7 7" fill="none" stroke="#fffdf3" stroke-width="8" stroke-linecap="round"/>

@@ -278,6 +278,34 @@ try {
           if(Math.hypot(gapX,gapY)<7.99) issues.push('button gap '+i);
         }
       });
+      const miniatures=[...root.querySelectorAll('[data-move]')];
+      for(const button of miniatures) {
+        const key=button.dataset.move, expected=key==='IS'?'R':key==='MIRIS'?"L'":key;
+        const model=button.querySelector('[data-move-preview] svg');
+        const cue=model?.querySelector('[data-cue]');
+        if(!cue || cue.dataset.direction!==expected || !cue.querySelector('polygon')) issues.push('missing movement triangles '+key);
+        if(model) {
+          const [bx,by,bw,bh]=rect(button);
+          const [mx,my,mw,mh]=rect(model);
+          if(mw<40 || mh<40 || mx<bx-.1 || mx+mw>bx+bw+.1 || my<by-.1 || my+mh>by+bh+.1) issues.push('unreadable miniature '+key);
+          if(root.dataset.busy==='false' && cue?.dataset.cuePlacement==='surface') {
+            const main=root.querySelector('[data-cube] svg');
+            const markers=[...cue.querySelectorAll('[data-cue-sticker]')];
+            if(markers.some(marker=>{
+              const selector='[data-sticker='+JSON.stringify(marker.dataset.cueSticker)+']';
+              const shape=model.querySelector(selector);
+              const live=main.querySelector(selector);
+              return !shape || !live || shape.getAttribute('d')!==live.getAttribute('d') || shape.dataset.color!==live.dataset.color;
+            })) issues.push('miniature does not match the displayed cube '+key);
+          }
+        }
+      }
+      const mirrored=miniatures.find(button=>button.dataset.move==='MIRIS');
+      const right=miniatures.find(button=>button.dataset.move==='IS');
+      if(mirrored && right) {
+        const [lx,ly]=rect(mirrored),[rx,ry]=rect(right);
+        if(lx>=rx || Math.abs(ly-ry)>1) issues.push('MirIS should sit to the left of IS');
+      }
       const earlier=${JSON.stringify(previous)};
       if(earlier.length && (earlier.length!==keys.length || keys.some((box,i)=>box.some((value,j)=>Math.abs(value-earlier[i][j])>=2)))) issues.push('dock shifted');
       for(const id of ${JSON.stringify(targets)}){
@@ -302,12 +330,29 @@ try {
       const token = path[index];
       const selector = quest.mechanic === "spot" ? "[data-cube] " + select("sticker", token) :
         quest.mechanic === "choice" ? select("choice", token) : select("move", token);
+      const beforeMiris = token === "MIRIS" ? await state() : null;
       await tap(selector);
+      if (beforeMiris) {
+        const regrip = () => evaluate("document.querySelector('[data-cube]').dataset.mirisRegrip");
+        assert.equal(await regrip(),"enter");
+        await advance(6,100);
+        assert.equal(await regrip(),"turn");
+        assert.ok(await evaluate(`Boolean(document.querySelector('[data-cube] [data-sticker="L:L"]'))`),
+          "the left layer is visible while MirIS plays");
+        assert.equal((await state()).moves,beforeMiris.moves,"the preview regrip consumes no move");
+        await advance(22,50);
+        assert.equal(await regrip(),"return");
+      }
       if (index === 0 && quest.mechanic !== "spot") {
         await advance(2, 35);
         await audit(quest.id + " during animation", [], before);
       }
       await advance();
+      if (beforeMiris) {
+        const settled = await state();
+        assert.equal(settled.view,quest.camera.view);
+        assert.equal(settled.moves,String(Number(beforeMiris.moves)+1));
+      }
       if (quest.id === "lesson-0-d") {
         assert.equal(await anchor(),index === path.length-1 ? "青を正面" : "青を正面 · 左手前下");
       }
