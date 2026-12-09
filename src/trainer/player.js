@@ -35,7 +35,7 @@ const watchLabels = {
     turns: ["時計回り", "反時計回り", "半回転"],
     faces, sides: { F: "手前", R: "右", B: "奥", L: "左" },
     colors: { W: "白", Y: "黄", G: "緑", B: "青", R: "赤", O: "オレンジ" },
-    current: "いま", centers: "合わせるセンター", whiteCenter: "白センター", patterns: { all: "4色が一致", adjacent: "隣り合う2つが一致", opposite: "向かい合う2つが一致", none: "一致する位置を確認" },
+    flip: "上下を入れ替える", current: "いま", centers: "合わせるセンター", whiteCenter: "白センター", patterns: { all: "4色が一致", adjacent: "隣り合う2つが一致", opposite: "向かい合う2つが一致", none: "一致する位置を確認" },
     legend: "左がエッジ、右がセンター", match: "一致", mismatch: "不一致",
   },
   en: {
@@ -44,7 +44,7 @@ const watchLabels = {
     faces: { U: "Top", R: "Right", F: "Front", D: "Bottom", L: "Left", B: "Back", Dw: "Bottom two layers", Uw: "Top two layers" },
     sides: { F: "Front", R: "Right", B: "Back", L: "Left" },
     colors: { W: "White", Y: "Yellow", G: "Green", B: "Blue", R: "Red", O: "Orange" },
-    current: "Now", centers: "Matching center", whiteCenter: "White center", patterns: { all: "All four match", adjacent: "Two adjacent matches", opposite: "Two opposite matches", none: "Check the matching sides" },
+    flip: "Turn the cube upside down", current: "Now", centers: "Matching center", whiteCenter: "White center", patterns: { all: "All four match", adjacent: "Two adjacent matches", opposite: "Two opposite matches", none: "Check the matching sides" },
     legend: "Edge on the left, center on the right", match: "Match", mismatch: "Mismatch",
   },
 };
@@ -124,13 +124,10 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   const length = example.moves.length;
   const language = container.closest("[lang]")?.lang.toLowerCase().split("-")[0] ?? "ja";
   const labels = watchLabels[language] ?? watchLabels.ja;
-  const whiteSetup = index => example.movie && example.frames[index]?.rule === "white-up";
-  const skipWhiteSetup = index => {
-    while (whiteSetup(index)) index++;
-    return index;
-  };
   const centeredSlot = step => step === "three-slots" || step === "yellow-cross";
-  const isFramingTurn = index => centeredSlot(example.frames?.[index]?.step) && example.moves[index]?.startsWith("y");
+  // A yaw in the white-up setup only brings the working corner to the front.
+  const isFramingTurn = index => example.moves[index]?.startsWith("y") &&
+    (centeredSlot(example.frames?.[index]?.step) || example.frames?.[index]?.rule === "white-up");
   const visibleCounts = [0];
   for (let i = 0; i < length; i++) {
     visibleCounts.push(visibleCounts.at(-1) + Number(!isFramingTurn(i)));
@@ -164,7 +161,6 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   const sourceIndex = Math.trunc(saved?.sourceIndex) || savedIndex;
   let index = example.originalIndices ? Math.max(0, example.originalIndices.findLastIndex(value => value <= sourceIndex)) :
     Math.max(0, Math.min(length, savedIndex));
-  index = skipWhiteSetup(index);
   let view = container.querySelector("[data-view]")?.value;
   let cameraOverride = saved?.cameraOverride ?? (example.workSlot || example.movie ? undefined : saved?.camera);
   let viewAtStart = index;
@@ -267,7 +263,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const annotations = scene && observationScene(cube, shot, false);
     const hands = repetitions[index];
     const cornerLesson = example.movie && shot?.step === "three-more-corners";
-    const cornerWork = playing && startsCornerSequence(index) && elapsed < timing().cue;
+    const cornerWork = startsCornerSequence(index) && elapsed < timing().cue;
     const settingCorner = scene?.cornerSetup && !hands;
     const positions = settingCorner ? [cube.locate(scene.cornerSetup.piece)] :
       annotations?.positions ?? example.positions ?? focusedPositions(cube, example.focus ?? []);
@@ -283,7 +279,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       cornerLesson || showAlignment ? "FR" : (destinationView || angles?.[0]) ?? "front") :
       view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
     const drawView = example.movie ? watchCamera(camera, cornerLesson || shot?.step === "yellow-cross") : camera;
-    const showCue = example.movie ? (playing || slotLesson) && !orbitFrame && elapsed < timing().cue : !playing || timing().cue > 0;
+    const showCue = example.movie ? (playing || slotLesson || cornerLesson) && !orbitFrame && elapsed < timing().cue : !playing || timing().cue > 0;
     const previewing = !playing && !elapsed && !orbitFrame;
     waitingForDestination = Boolean(previewing && alternate && !destinationShown);
     if (waitingForDestination && reduced.matches) {
@@ -299,13 +295,15 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const blocked = detour && frameInAction <= detour.clearAt && !fraction && !orbitFrame && (previewing || playing) ?
       [cube.locate(detour.piece), "U"] : undefined;
     const cleared = detour && (previewing || playing) && frameInAction === detour.prepareAt && !fraction;
-    const cornerDestination = settingCorner && !fraction && !orbitFrame ? scene.cornerSetup.destination : undefined;
+    const cornerDestination = settingCorner && !fraction && !orbitFrame && elapsed < timing().cue ?
+      scene.cornerSetup.destination : undefined;
     const pairDestination = !fraction && !orbitFrame && elapsed < timing().cue ?
       (startsPairSequence(index) ? scene.pairCorner : index === start ? scene?.pairAlignment : undefined) : undefined;
     const destination = pairDestination ?? cornerDestination ?? (cleared && scene.destination ? detour.finish :
       previewing && !waitingForDestination && !detour ? scene?.destination : undefined);
-    const previewDestination = pairDestination ? undefined : waitingForDestination ? "source" :
-      destination || blocked ? (destinationView || clearing || cleared || (cornerDestination && playing) ? "destination" : "together") : undefined;
+    const previewDestination = pairDestination || (cornerDestination && !previewing) ? undefined :
+      waitingForDestination ? "source" :
+      destination || blocked ? (destinationView || clearing || cleared ? "destination" : "together") : undefined;
     const insertingCorner = cornerLesson && hands && shot.rule.startsWith("place-yellow-");
     const inHands = slotLesson && Boolean(hands);
     const attention = slotLesson && shot.rule.startsWith("pair-") ?
@@ -391,6 +389,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
         const progress = language === "en" ? `${rep}/${group.count}` : `${rep}回目`;
         badge.innerHTML = `<strong>${labels.hands[group.name]}</strong> <span data-repetition>× ${count}</span>${group.count > 1 ?
           `<small data-repetition-progress>${progress}</small>` : ""}`;
+      } else if (!arrived && shot?.rule === "white-up" && token === "x2") {
+        badge.innerHTML = `<strong>${labels.flip}</strong>`;
       } else if (!arrived && token && detail && operation(token).kind !== "regrip") {
         const direction = half(token) ? 2 : prime(token) ? 1 : 0;
         badge.innerHTML = `<strong><span aria-hidden="true">${["↻", "↺", "↔"][direction]}</span>
@@ -449,7 +449,7 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     stop();
     elapsed = 0;
     arrivalElapsed = null;
-    const target = skipWhiteSetup(Math.max(0, Math.min(length, next)));
+    const target = Math.max(0, Math.min(length, next));
     followSlot(index, target);
     index = target;
     if (index === example.actionStarts?.[index]) previewStart = undefined;
@@ -463,14 +463,14 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       while (isFramingTurn(cursor)) cursor++;
     }
     cursor += direction;
-    while (isFramingTurn(cursor) || whiteSetup(cursor)) cursor += direction;
+    while (isFramingTurn(cursor)) cursor += direction;
     jump(cursor);
   }
 
   function finishTurn(now) {
     const finishedShot = example.frames?.[index];
     followSlot(index, index + 1);
-    index = skipWhiteSetup(index + 1);
+    index++;
     elapsed = 0;
     arrivalElapsed = null;
     save();
@@ -546,7 +546,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     }
     if (!elapsed) {
       viewAtStart = index;
-      if (example.frames?.[index]?.step === "three-slots" && timing().cue) {
+      const step = example.frames?.[index]?.step;
+      if ((step === "three-slots" || step === "three-more-corners") && !isFramingTurn(index)) {
         elapsed = timing().cue;
       }
     }
