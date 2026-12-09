@@ -1,6 +1,6 @@
 import { FACES, faceNormals, moveGeometry, pieceKey, stickerGeometry } from "../engine/cube.js";
 
-const palette = { W: "#fff9e9", Y: "#f8cf46", G: "#3d9d69", B: "#5786c9", R: "#e87059", O: "#f4a04d" };
+export const palette = { W: "#fff9e9", Y: "#f8cf46", G: "#3d9d69", B: "#5786c9", R: "#e87059", O: "#f4a04d" };
 const shades = { U: 1.05, D: .96, F: 1, B: .95, R: .91, L: .97 };
 const cameras = { front: [1.55, 1.45, 2.55], left: [-1.55, 1.45, 2.55],
   back: [-1.55, 1.45, -2.55], backRight: [1.55, 1.45, -2.55], bottom: [2.1, -2.1, 2.1], top: [0, 2.7, .001],

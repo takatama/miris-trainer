@@ -3,7 +3,7 @@ import test from "node:test";
 import { Cube, FACES, IS, MIRIS, moveGeometry } from "../src/engine/cube.js";
 import { STEPS, finalCornersDone, slotAt, workSlots } from "../src/engine/conditions.js";
 import { solveScramble } from "../src/engine/solver.js";
-import { course, focusedPositions, guides, practice, observation, observationCount, observationScene } from "../src/trainer/fixtures.js";
+import { course, focusedPositions, guides, practice, observation, observationCount, observationScene, yellowSideMatches } from "../src/trainer/fixtures.js";
 import { cubeSvg, rotatePoint, slotView, stickerPlacement, teachingViews } from "../src/trainer/diagram.js";
 import { moveWords, repetitionFrames } from "../src/trainer/player.js";
 import { ruby } from "../src/trainer/reading.js";
@@ -188,6 +188,24 @@ test("観戦する各判断のピースと行き先が主図または補助図�
       assert.ok(!images.includes("<ellipse"));
     }
   }
+});
+
+test("黄色十字の横の色から隣り合う一致と向かい合う一致を見分ける", () => {
+  const patterns = new Set();
+  for (let sample = 0; sample < observationCount; sample++) {
+    const movie = observation(sample);
+    const cube = movie.cube.apply(movie.moves.slice(0, movie.stages[4].start));
+    const { current, token, sides, pattern } = yellowSideMatches(cube);
+    const actual = token ? cube.turn(token) : cube;
+    for (const side of current) assert.equal(side.matches, cube.sticker(`U${side.face}`, side.face) === cube.center(side.face));
+    for (const side of sides) assert.equal(side.matches, actual.sticker(`U${side.face}`, side.face) === actual.center(side.face));
+    const matched = sides.filter(side => side.matches).map(side => side.face).join("");
+    if (pattern === "opposite") assert.match(matched, /^(FB|RL)$/);
+    if (pattern === "adjacent") assert.match(matched, /^(FR|RB|BL|FL)$/);
+    if (pattern === "all") assert.equal(matched.length, 4);
+    patterns.add(pattern);
+  }
+  assert.deepEqual(patterns, new Set(["adjacent", "opposite", "all"]));
 });
 
 test("STEP 3 の開始と4手の直前に、使うスロットと注目ピースが同じ図に見える", () => {
