@@ -4,7 +4,7 @@ import { Cube, CORNERS, EDGES, inverse, pieceKey } from "../engine/cube.js";
 import { finalCornersDone, slotAt } from "../engine/conditions.js";
 import { scramble } from "../engine/scramble.js";
 import { solve } from "../engine/solver.js";
-import { cubeSvg, orbitView } from "../trainer/diagram.js";
+import { cubeSvg, dragView, orbitView, transitionView } from "../trainer/diagram.js";
 import { ruby } from "../trainer/reading.js";
 import { compress, expand, faces, macros, moveTokens, prepare, shortest } from "../scenarios/model.js";
 
@@ -38,6 +38,26 @@ function moveButton(token) {
     ` aria-label="${safe(label + " " + token)}"`);
 }
 
+function explainMove(quest, board) {
+  const moves = quest.demo?.moves ?? (shortest(quest,board,board.cube,2) ?? []).flatMap(expand);
+  const before = board.demo ?? board.cube;
+  const after = before.apply(moves);
+  const destinations = [...new Set([
+    ...(quest.goal.params.positions ?? []), ...board.progress(before).missing,
+    ...board.previewStickers.map(id => asSticker(id)[0]),
+  ])];
+  const changed = destinations.filter(pos => pos.length > 1 &&
+    [...pos].some(face => before.sticker(pos,face) !== after.sticker(pos,face)));
+  const pairs = changed.map(destination => {
+    const piece = after.piece(destination);
+    return {piece,destination,source:before.locate(piece)};
+  });
+  const focus = new Set(board.focus.map(pieceKey));
+  const tracked = pairs.find(item => item.source && focus.has(pieceKey(item.source)) && item.source !== item.destination) ??
+    pairs.find(item => item.source && item.source !== item.destination) ?? pairs.find(item => item.source);
+  return {moves,before,tracked};
+}
+
 function loadProgress() {
   try { return JSON.parse(localStorage.getItem(campaignKey)) ?? {}; } catch { return {}; }
 }
@@ -54,7 +74,8 @@ export function mountGame(root, { preview = false, free = false } = {}) {
   let quest, board, cube, view, group, seed;
   let playing, frame, aborted = false;
   let status, message, combo, history, tokens, hint, showGuide, broken, clockStart, clockStop, draftMode;
-  let menuChapter, heatmap, gaugeRoute, introActive, feedbackFocus;
+  let menuChapter, heatmap, gaugeRoute, introActive, feedbackFocus, walkthrough;
+  let drag, ignoreDiagramClick, touchTap;
   let goalPreview, goalBadge;
   let strip, prompt, chapterLabel, track, diagram, dock, panel, statusLine, gauge, freePicker, undo, next, peek;
 
@@ -84,7 +105,8 @@ export function mountGame(root, { preview = false, free = false } = {}) {
         </div>
       </header>
       <section class="mg-stage" aria-label="キューブ">
-        <div class="mg-cube" data-cube></div>
+        <div class="mg-cube" data-cube tabindex="0" aria-label="キューブの見回し。ドラッグまたは矢印キーで視点を変えます"></div>
+        <span class="mg-orbit-label" aria-hidden="true">ドラッグで見回す</span>
         <div class="mg-view">
           ${control("peek","","👀 裏・底を見る", ' aria-pressed="false"')}
           ${control("free-picker","","", ' hidden aria-haspopup="dialog"')}
@@ -109,8 +131,13 @@ export function mountGame(root, { preview = false, free = false } = {}) {
 
   function setQuest(selected, restore = false, sandbox = false) {
     cancelAnimationFrame(frame);
+    delete diagram.dataset.orbiting;
     quest = selected;
     introActive = false;
+    drag = null;
+    touchTap = null;
+    ignoreDiagramClick = false;
+    diagram.classList.remove("is-dragging");
     feedbackFocus = [];
     draftMode = sandbox;
     board = prepare(quest, progress.colorOffset);
@@ -125,6 +152,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
       };
     }
     if (draftMode) board = {...board, keeps:() => false, damage:() => [], allowed:() => true};
+    walkthrough = !free && !draftMode && (quest.stage === "A" || quest.demo) ? explainMove(quest,board) : null;
     history = [];
     tokens = [];
     combo = 0;
@@ -180,12 +208,14 @@ export function mountGame(root, { preview = false, free = false } = {}) {
 
   function draw(camera = view, token, fraction = 0) {
     const slot = quest.camera.showWorkSlot && board.work ? slotAt(cube, board.work) : null;
-    const focus = broken.length ? broken : feedbackFocus.length ? feedbackFocus : quest.camera.showFocus ? board.focus : [];
+    const tracked = quest.camera.showFocus && !draftMode && status !== "complete" && walkthrough?.tracked;
+    const focus = broken.length ? broken : feedbackFocus.length ? feedbackFocus : quest.camera.showFocus && !tracked ? board.focus : [];
     const targets = quest.targetStickers ?? [];
     const focusStickers = (heatmap || (quest.mechanic === "spot" && (showGuide || status === "complete"))) ? targets.map(asSticker) : [];
     const destMode = quest.camera.destinationCueMode;
     const destination = (destMode === "always" || (destMode === "hint" && showGuide)) && quest.camera.destinationSticker;
-    diagram.innerHTML = cubeSvg(cube, {view:camera, compact:true, tight:true, shadow:false, token, fraction,
+    const source = tracked && !broken.length && cube.locate(tracked.piece);
+    diagram.innerHTML = cubeSvg(cube, {view:camera, pieceMarks:{source}, compact:true, tight:true, shadow:false, token, fraction,
       showCue:false, focus, focusStickers, work:slot ? [slot.corner,slot.edge] : [], destination: destination ? asSticker(destination) : undefined});
     if (status === "complete" && quest.mechanic === "spot") diagram.dataset.spark = "true";
     else delete diagram.dataset.spark;
@@ -197,9 +227,9 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     }
   }
 
-  function animate(duration, paint) {
+  function animate(duration, paint, {pause = false} = {}) {
     if (aborted) return Promise.resolve();
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!pause && matchMedia("(prefers-reduced-motion: reduce)").matches) {
       paint(1);
       return Promise.resolve();
     }
@@ -216,10 +246,12 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     });
   }
 
-  async function orbit(to) {
+  async function orbit(to, duration = 620) {
     if (view === to) return;
     const from = view;
-    await animate(220, t => draw(orbitView(from,to,1-(1-t)**3)));
+    diagram.dataset.orbiting = "true";
+    await animate(duration, t => draw(orbitView(from,to,t*t*(3-2*t))));
+    delete diagram.dataset.orbiting;
     view = to;
     draw();
   }
@@ -267,7 +299,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
   }
 
   function refresh() {
-    Object.assign(strip.dataset, {quest:quest.id, status, view, board:cube.key, group,
+    Object.assign(strip.dataset, {quest:quest.id, status, view:Array.isArray(view) ? "custom" : view, board:cube.key, group,
       moves:history.length, colorOffset:progress.colorOffset, busy:String(playing)});
     strip.classList.toggle("heatmap", Boolean(heatmap));
     strip.classList.toggle("mg-guard", status === "guard");
@@ -489,40 +521,56 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     const current = quest;
     const chapter = campaign.chapters.find(item => item.id === quest.chapterId);
     const example = quest.demo;
-    const path = example?.moves ?? (shortest(quest,board,board.cube,2) ?? []).flatMap(expand);
-    let sample = board.demo ?? board.cube;
+    const {before, moves, tracked} = walkthrough;
+    let sample = before;
     const title = example ? "この4手で、白い角が入る" : "今回のゴールはこの形！";
     const text = example?.text ?? chapter?.intro ?? quest.copy.prompt;
-    const options = previewOptions(quest,board);
+    const options = {...previewOptions(quest,board),tight:false};
+    const angle = transitionView(tracked?.source, tracked?.destination, quest.camera.view);
+    const diagramOptions = {...options, view:angle, dim:false, focusStickers:[]};
     const large = cubeSvg(board.target,options);
     introActive = true;
     panel.hidden = false;
-    panel.innerHTML = `<section class="mg-intro" role="dialog" aria-modal="true" aria-labelledby="mg-intro-title" data-intro data-phase="before">
+    panel.innerHTML = `<section class="mg-intro" role="dialog" aria-modal="true" aria-labelledby="mg-intro-title" data-intro data-phase="source">
       <span class="mg-intro-kicker">${safe(example ? "コンボのお手本" : chapter?.title ?? quest.title)}</span>
       <h2 id="mg-intro-title">${title}</h2><p>${safe(text)}</p>
       <figure class="mg-intro-goal"><figcaption>完成見本</figcaption>${large}</figure>
-      <div class="mg-demo"><div><span>動かす前</span>${cubeSvg(sample,{...options,dim:false})}</div><span aria-hidden="true">→</span>
-      <div><span data-demo-caption>お手本</span><div data-demo-board></div></div></div>
-      ${control("start-intro","","さぁ、やってみよう！",' disabled')}
+      <div class="mg-demo">
+        <div><span>動かす前</span>${cubeSvg(before,{...diagramOptions, pieceMarks:{source:tracked?.source}})}</div>
+        <span aria-hidden="true">→</span>
+        <div><span data-demo-caption>① 動かすピース</span><div data-demo-board></div></div>
+      </div>
+      <div class="mg-intro-actions">
+        ${control("replay-intro","","もう一度見る",' disabled')}
+        ${control("start-intro","","さぁ、やってみよう！",' disabled')}
+      </div>
     </section>`;
     const intro = panel.querySelector("[data-intro]");
     const stage = intro.querySelector("[data-demo-board]");
-    const paint = (token, fraction) => {
-      stage.innerHTML = cubeSvg(sample,{...options,dim:false,token,fraction,showCue:false});
+    const caption = intro.querySelector("[data-demo-caption]");
+    const phase = (name,text) => { intro.dataset.phase = name; caption.textContent = text; };
+    const paint = (token, fraction, destination) => {
+      const source = !destination && tracked ? sample.locate(tracked.piece) : undefined;
+      stage.innerHTML = cubeSvg(sample,{...diagramOptions,token,fraction,showCue:false,pieceMarks:{source,destination}});
     };
+    const wait = duration => animate(duration, () => {}, {pause:true});
     paint();
-    await animate(340, () => {});
-    for (const token of path) {
+    await wait(750);
+    if (aborted || current !== quest) return;
+    phase("destination","② ピースの行き先");
+    paint(undefined,0,tracked?.destination);
+    await wait(950);
+    if (aborted || current !== quest) return;
+    phase("moving","③ ピースの動き");
+    for (const token of moves) {
+      await animate(moves.length === 1 ? 650 : 330, fraction => paint(token,fraction));
       if (aborted || current !== quest) return;
-      intro.dataset.phase = "moving";
-      await animate(path.length === 1 ? 560 : 210, fraction => paint(token,fraction));
       sample = sample.turn(token);
     }
-    if (aborted || current !== quest) return;
-    stage.innerHTML = cubeSvg(sample,options);
-    intro.dataset.phase = "after";
-    intro.querySelector("[data-demo-caption]").textContent = "動かしたあと";
+    phase("after","動かしたあと");
+    paint(undefined,0,tracked?.destination);
     intro.querySelector("[data-start-intro]").disabled = false;
+    intro.querySelector("[data-replay-intro]").disabled = false;
   }
 
   function closePanel() {
@@ -552,8 +600,73 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     }
   }
 
+  function beginDrag(event) {
+    if (!event.isPrimary || event.button !== 0 || playing || introActive || !panel.hidden) return;
+    ignoreDiagramClick = false;
+    drag = {pointer:event.pointerId,x:event.clientX,y:event.clientY,view,moved:false};
+  }
+
+  function moveDrag(event) {
+    if (drag?.pointer !== event.pointerId || playing || introActive) return;
+    const dx = event.clientX-drag.x;
+    const dy = event.clientY-drag.y;
+    if (!drag.moved) {
+      if (Math.hypot(dx,dy) < 7) return;
+      drag.moved = true;
+      ignoreDiagramClick = true;
+      diagram.setPointerCapture(event.pointerId);
+      diagram.classList.add("is-dragging");
+    }
+    view = dragView(drag.view,dx,dy);
+    draw();
+  }
+
+  function endDrag(event) {
+    if (drag?.pointer !== event.pointerId || event.type === "lostpointercapture" && event.target !== diagram) return;
+    if (drag.moved) refresh();
+    drag = null;
+    diagram.classList.remove("is-dragging");
+  }
+
+  function startTouchTap(event) {
+    touchTap = null;
+    if (!Array.isArray(view) || event.touches.length !== 1 || !panel.hidden) return;
+    const button = event.target.closest("button");
+    const target = button ?? (quest.mechanic === "spot" && diagram.contains(event.target) ? diagram : null);
+    if (!target) return;
+    const {identifier,clientX,clientY} = event.touches[0];
+    touchTap = {target,identifier,clientX,clientY};
+  }
+
+  function finishTouchTap(event) {
+    // A browser may suppress the click immediately after a drag, even when
+    // the next touch lands squarely on a control. Keep that deliberate tap.
+    const start = touchTap;
+    touchTap = null;
+    if (!start || event.touches.length || !event.cancelable) return;
+    const touch = [...event.changedTouches].find(item => item.identifier === start.identifier);
+    if (!touch || Math.hypot(touch.clientX-start.clientX,touch.clientY-start.clientY) >= 7) return;
+    const hit = document.elementFromPoint(touch.clientX,touch.clientY);
+    if (!start.target.contains(hit)) return;
+    event.preventDefault();
+    if (start.target === diagram) {
+      if (!ignoreDiagramClick) spot({target:hit,clientX:touch.clientX,clientY:touch.clientY});
+    } else start.target.click();
+  }
+
+  function keyboardOrbit(event) {
+    const steps = {ArrowLeft:[-18,0],ArrowRight:[18,0],ArrowUp:[0,-18],ArrowDown:[0,18]};
+    if (!Object.hasOwn(steps,event.key) || playing || introActive || !panel.hidden) return;
+    event.preventDefault();
+    view = dragView(view,...steps[event.key]);
+    draw();
+    refresh();
+  }
+
   function click(event) {
     if (introActive) {
+      const replay = event.target.closest("[data-replay-intro]");
+      if (replay && !replay.disabled) return showIntroduction();
       const start = event.target.closest("[data-start-intro]");
       if (start && !start.disabled) {
         introActive = false;
@@ -563,7 +676,10 @@ export function mountGame(root, { preview = false, free = false } = {}) {
       }
       return;
     }
-    if (event.target.closest("[data-cube]")) return spot(event);
+    if (event.target.closest("[data-cube]")) {
+      if (!ignoreDiagramClick) spot(event);
+      return;
+    }
     const button = event.target.closest("button");
     if (!button || !strip.contains(button)) return;
     const data = button.dataset;
@@ -601,7 +717,7 @@ export function mountGame(root, { preview = false, free = false } = {}) {
       const to = choices[(choices.indexOf(view)+1) % choices.length];
       playing = true;
       refresh();
-      void orbit(to).then(() => { playing = false; if (!aborted) refresh(); });
+      void orbit(to,920).then(() => { playing = false; if (!aborted) refresh(); });
     }
   }
 
@@ -625,6 +741,14 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     });
   } else setQuest(allQuests.find(item => item.id === progress.current) ?? allQuests[0], !preview);
   root.addEventListener("click", click);
+  root.addEventListener("touchstart",startTouchTap,{passive:true});
+  root.addEventListener("touchend",finishTouchTap,{passive:false});
+  diagram.addEventListener("pointerdown",beginDrag);
+  diagram.addEventListener("pointermove",moveDrag);
+  diagram.addEventListener("pointerup",endDrag);
+  diagram.addEventListener("pointercancel",endDrag);
+  diagram.addEventListener("lostpointercapture",endDrag);
+  diagram.addEventListener("keydown",keyboardOrbit);
   if (preview) {
     window.addEventListener("miris-preview",previewChange);
     window.mirisCapture = () => playing ? null : inverse([...board.setupMoves,...tokens]);
@@ -634,6 +758,14 @@ export function mountGame(root, { preview = false, free = false } = {}) {
     aborted = true;
     cancelAnimationFrame(frame);
     root.removeEventListener("click",click);
+    root.removeEventListener("touchstart",startTouchTap);
+    root.removeEventListener("touchend",finishTouchTap);
+    diagram.removeEventListener("pointerdown",beginDrag);
+    diagram.removeEventListener("pointermove",moveDrag);
+    diagram.removeEventListener("pointerup",endDrag);
+    diagram.removeEventListener("pointercancel",endDrag);
+    diagram.removeEventListener("lostpointercapture",endDrag);
+    diagram.removeEventListener("keydown",keyboardOrbit);
     window.removeEventListener("miris-preview",previewChange);
     if (preview) delete window.mirisCapture;
   };

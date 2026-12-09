@@ -153,7 +153,10 @@ try {
       const card=document.querySelector('[data-intro]');
       if (!card || card.closest('[hidden]')) return null;
       const board=card.querySelector('[data-demo-board]');
+      const marks=type=>[...board.querySelectorAll('[data-piece-mark="'+type+'"]')].map(mark=>mark.dataset.markedSticker);
+      const stickers=[...board.querySelectorAll('[data-sticker]')].map(node=>[node.dataset.sticker,node.dataset.color,node.getAttribute('d')]);
       return {phase:card.dataset.phase,svg:board?.querySelector('svg')?.innerHTML,
+        source:marks('source'),destination:marks('destination'),stickers,
         model:Boolean(card.querySelector('.mg-intro-goal svg')),
         disabled:card.querySelector('[data-start-intro]').disabled,
         onScreen:card.getBoundingClientRect().bottom<=innerHeight};
@@ -164,17 +167,72 @@ try {
       return;
     }
     assert.ok(before?.model && before.svg && before.disabled && before.onScreen,quest.id);
-    assert.equal(before.phase,"before",quest.id);
-    await advance(6,100);
-    assert.equal((await info()).phase,"moving",quest.id);
-    assert.equal((await info()).disabled,true,quest.id);
-    await advance(30,100);
+    assert.equal(before.phase,"source",quest.id);
+    assert.ok(before.source.length,quest.id);
+    assert.deepEqual(before.destination,[],quest.id);
+    if (quest.id === "lesson-0-a") assert.ok(before.source.includes("UFR:U"),"the first marked corner shows its upper sticker");
+    await advance(9,100);
+    const landing = await info();
+    assert.equal(landing.phase,"destination",quest.id);
+    assert.ok(landing.destination.length,quest.id);
+    assert.deepEqual(landing.source,[],quest.id);
+    assert.deepEqual(landing.stickers,before.stickers,"the destination is marked before any turn");
+    if (quest.id === "lesson-0-a") assert.ok(landing.destination.every(id => id.startsWith("DFR:")));
+    await advance(11,100);
+    const moving = await info();
+    assert.equal(moving.phase,"moving",quest.id);
+    assert.ok(moving.source.length,quest.id);
+    assert.equal(moving.disabled,true,quest.id);
+    assert.notDeepEqual(moving.stickers,before.stickers,quest.id + " intermediate rotation");
+    await advance(24,100);
     const after = await info();
     assert.equal(after.phase,"after",quest.id);
     assert.notEqual(after.svg,before.svg,quest.id);
     assert.equal(after.disabled,false,quest.id);
+    assert.deepEqual(after.destination,landing.destination,quest.id);
+    if (quest.id === "lesson-0-a") {
+      await tap("[data-replay-intro]");
+      const replay = await info();
+      assert.equal(replay.phase,"source");
+      assert.deepEqual(replay.stickers,before.stickers);
+      await advance(44,100);
+    }
     await tap("[data-start-intro]");
     assert.equal(await info(),null,quest.id);
+  }
+  const visualCube = () => evaluate("document.querySelector('[data-cube] svg').innerHTML");
+  async function dragCube() {
+    const initial = await state();
+    const point = await evaluate(`(() => {
+      const {x,y,width,height}=document.querySelector('[data-cube] svg').getBoundingClientRect();
+      return {x:x+width/2,y:y+height/2};
+    })()`);
+    const before = await visualCube();
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+    for (const distance of [20,45,75]) {
+      await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:point.x+distance,y:point.y-15}]});
+    }
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    assert.ok(await visualCube() !== before,"touch drag changes the perspective");
+    assert.equal((await state()).view,"custom");
+    assert.equal((await state()).board,initial.board,"touch drag leaves the actual board unchanged");
+    assert.equal((await state()).status,initial.status,"a drag never answers a sticker question");
+  }
+
+  async function peekCube() {
+    const before = await visualCube();
+    const initial = await state();
+    await tap("[data-peek]");
+    await advance(2,100);
+    const during = await visualCube();
+    assert.ok(during !== before,"peek visibly moves through an intermediate frame");
+    assert.equal((await state()).view,initial.view,"named view changes when the orbit settles");
+    assert.equal((await state()).board,initial.board);
+    assert.ok(await evaluate("Boolean(document.querySelector('[data-cube][data-orbiting]'))"));
+    await advance(10,100);
+    assert.ok(await visualCube() !== during,"peek continues to its destination");
+    assert.notEqual((await state()).view,initial.view);
+    assert.equal((await state()).board,initial.board);
   }
   async function audit(label, targets = [], previous = []) {
     const report = await evaluate(`(() => {
@@ -275,6 +333,11 @@ try {
       const board = prepare(quest, Number((await state()).colorOffset));
       const before = await audit(quest.id, quest.targetStickers ?? []);
       if (quest.mechanic === "spot") {
+        await dragCube();
+        await peekCube();
+        await peekCube();
+        await peekCube();
+        assert.equal((await state()).view,quest.camera.view);
         const wrong = await evaluate(`[...document.querySelectorAll('[data-cube] [data-sticker]')].find(node=>{
           const {x,y,width,height}=node.getBoundingClientRect();
           return !${JSON.stringify(quest.targetStickers)}.includes(node.dataset.sticker) &&
@@ -341,9 +404,9 @@ try {
             hintChecks++;
           }
         }
+        if (quest.id === "lesson-0-a") await dragCube();
         if (path.length > 1) {
-          await tap("[data-peek]");
-          await advance();
+          await peekCube();
           assert.notEqual((await state()).view, quest.camera.view);
           await tap(select("move", path[0]), 4);
           await advance(2, 30);

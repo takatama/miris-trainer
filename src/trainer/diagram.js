@@ -153,17 +153,37 @@ export function teachingViews(items, work = []) {
 
 const cameraVector = view => Array.isArray(view) ? view : cameras[view] ?? cameras.front;
 
+function cameraAngles(view) {
+  const [x, y, z] = cameraVector(view);
+  return [Math.atan2(x, z), Math.atan2(y, Math.hypot(x, z))];
+}
+
+function cameraAt(azimuth, elevation) {
+  return [Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation), Math.cos(elevation) * Math.cos(azimuth)];
+}
+
 export function orbitView(from, to, fraction) {
-  const angles = view => {
-    const [x, y, z] = cameraVector(view);
-    return [Math.atan2(x, z), Math.atan2(y, Math.hypot(x, z))];
-  };
-  const [azimuth, elevation] = angles(from);
-  const [endAzimuth, endElevation] = angles(to);
+  const [azimuth, elevation] = cameraAngles(from);
+  const [endAzimuth, endElevation] = cameraAngles(to);
   const offset = endAzimuth - azimuth;
   const around = azimuth + Math.atan2(Math.sin(offset), Math.cos(offset)) * fraction;
-  const tilt = elevation + (endElevation - elevation) * fraction;
-  return [Math.cos(tilt) * Math.sin(around), Math.sin(tilt), Math.cos(tilt) * Math.cos(around)];
+  return cameraAt(around, elevation + (endElevation - elevation) * fraction);
+}
+
+export function dragView(from, dx, dy) {
+  const [azimuth, elevation] = cameraAngles(from);
+  const maxTilt = Math.PI * .42;
+  return cameraAt(azimuth - dx * .012, Math.max(-maxTilt,Math.min(maxTilt,elevation + dy * .012)));
+}
+
+export function transitionView(source, destination, preferred) {
+  if (!source || !destination) return preferred;
+  const score = view => {
+    const current = [...source].filter(face => visible(view,[face])).length;
+    const landing = [...destination].filter(face => visible(view,[face])).length;
+    return (current && landing ? 10 : 0) + current * 2 + landing;
+  };
+  return Object.keys(cameras).reduce((best, view) => score(view) > score(best) ? view : best, preferred);
 }
 
 function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
@@ -197,7 +217,7 @@ function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
 
 export function cubeSvg(cube, {
   view, focus = [], work = [], fixedWork = false, focusStickers = [], destination, blocked, token, fraction = 0, dim = false, shadow = true,
-  label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false,
+  label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false, pieceMarks = {},
 } = {}) {
   view = view ?? slotView(work);
   const camera = unit(cameraVector(view));
@@ -208,6 +228,8 @@ export function cubeSvg(cube, {
   const screenPoint = point => project(point).split(",").map(Number);
   const chosen = new Set(focus.map(pieceKey));
   const working = new Set(work.map(pieceKey));
+  const sourceKey = pieceMarks.source ? pieceKey(pieceMarks.source) : null;
+  const landingKey = pieceMarks.destination ? pieceKey(pieceMarks.destination) : null;
   const focusedStickers = new Set(focusStickers.map(([position, face]) => `${pieceKey(position)}:${face}`));
   const move = token && moveGeometry(token);
   const angle = move ? move.turns * Math.PI / 2 * fraction : 0;
@@ -250,6 +272,16 @@ export function cubeSvg(cube, {
         if (focused && outlined) {
           surface += `<path d="${path}" fill="none" stroke="#fffdf4" stroke-width="2.5" data-watch-focus-ring/>`;
         }
+      }
+      const key = pieceKey(pos);
+      if (key === sourceKey || key === landingKey) {
+        const landingMark = key === landingKey;
+        const markColor = landingMark ? "#14785c" : "#aa4c0e";
+        const dash = landingMark ? ' stroke-dasharray="9 5"' : "";
+        surface += `<g aria-hidden="true" data-piece-mark="${landingMark ? "destination" : "source"}" data-marked-sticker="${pos}:${face}">
+          <path d="${path}" fill="none" stroke="#fffdf3" stroke-width="9"/>
+          <path d="${path}" fill="none" stroke="${markColor}"${dash} stroke-width="5" stroke-linejoin="round"/>
+        </g>`;
       }
       if (blocked && pieceKey(pos) === pieceKey(blocked[0]) && face === blocked[1]) {
         obstruction = screenPoint(rotate(stickerCenter));

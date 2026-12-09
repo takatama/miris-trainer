@@ -21,13 +21,13 @@
             }
           },
           "camera": {
-            "view": "bottom",
+            "view": "front",
             "peekViews": [
               "back",
               "bottom"
             ],
             "showWorkSlot": false,
-            "showFocus": false,
+            "showFocus": true,
             "destinationCueMode": "never"
           },
           "controls": [
@@ -47,7 +47,7 @@
             }
           },
           "goalPreview": {
-            "view": "bottom",
+            "view": "front",
             "label": "角の入れ先"
           },
           "guard": {
@@ -55,7 +55,7 @@
             "reassuranceGauge": false
           },
           "copy": {
-            "prompt": "見本のように、手前右下の角を白と横の2色までそろえよう。",
+            "prompt": "印のついた白い角は、いま上段にいるよ。見本のように、手前右下で横の2色もそろえよう。",
             "tip": "白い面が手前を向く角には、入れ先が右か左かを見て4手を選べます。",
             "success": "見本と同じ形になったよ！",
             "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
