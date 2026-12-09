@@ -56,6 +56,7 @@ export function installWatchAudit() {
 
     document.querySelector(`[data-seek="${plan.start}"]`).click();
     const observed = new Set();
+    const hiddenTurns = new Set();
     let decisions = 0;
     let arrivals = 0;
     while (index() < plan.end && decisions++ < plan.turns.length) {
@@ -106,6 +107,11 @@ export function installWatchAudit() {
           if (!arrived) check(diagram.dataset.state === entry.before, "回転前の盤面が手順と一致しない", turn);
         } else if (!arrived && stickers() !== lastBoard) {
           observed.add(turn);
+        }
+        if (diagram.dataset.phase === "motion" && entry.face && !hiddenTurns.has(turn) &&
+            !diagram.querySelector(`[data-sticker="${entry.face}:${entry.face}"]`)) {
+          hiddenTurns.add(turn);
+          warn("回す面が主図の奥に隠れている", entry.face, turn);
         }
         const previousPhase = diagram.dataset.phase;
         frame();
@@ -166,7 +172,8 @@ export async function runWatchAudit({ command, evalPage, site, until, size, outp
           const scene = sameDecision ? null : observationScene(states[index], movie.frames[index]);
           const destinationFace = scene?.detour ? undefined : (scene?.destination ?? scene?.cornerSetup?.destination ??
             scene?.pairAlignment ?? scene?.pairCorner)?.[1];
-          return { before: states[index].key, after: states[index + 1].key, framing, sameDecision, destinationFace };
+          const face = /^[UDFBRL]/.test(token) ? token[0] : undefined;
+          return { before: states[index].key, after: states[index + 1].key, face, framing, sameDecision, destinationFace };
         });
         const plan = { step: stage.step, start: stage.start, end: stage.end, turns, final: states[stage.end].key };
         const result = await evalPage(`auditWatch(${JSON.stringify(plan)})`);

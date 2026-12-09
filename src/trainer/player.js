@@ -1,5 +1,5 @@
 import { IS, MIRIS, operation } from "../engine/cube.js";
-import { cubeSvg, orbitView, palette, slotView, teachingViews } from "./diagram.js";
+import { cubeSvg, orbitView, palette, slotView, teachingViews, turnView } from "./diagram.js";
 import { focusedPositions, observationScene, observationWords, slotCaption, workPositions, yellowSideMatches } from "./fixtures.js";
 import { icon } from "./ui.js";
 import { ruby } from "./reading.js";
@@ -250,7 +250,8 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
       diagram.dataset.phase = "arrival";
       return;
     }
-    delete diagram.dataset.phase;
+    if (fraction > 0) diagram.dataset.phase = "motion";
+    else delete diagram.dataset.phase;
     const cube = states[index];
     const shot = example.frames?.[index];
     const start = example.actionStarts?.[index];
@@ -276,9 +277,10 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
     const alternate = scene?.destinationView;
     const destinationView = destinationShown && alternate;
     const showAlignment = shot?.step === "yellow-alignment";
-    const camera = example.movie ? (centeredSlot(shot?.step) ? slotView(work) :
+    const teachingCamera = example.movie ? (centeredSlot(shot?.step) ? slotView(work) :
       cornerLesson || showAlignment ? "FR" : (destinationView || angles?.[0]) ?? "front") :
       view === "slot" ? slotView(workPositions(anchor, example.workSlot), example.view) : view;
+    const camera = example.movie && (playing || elapsed) ? turnView(teachingCamera, token) : teachingCamera;
     const drawView = example.movie ? watchCamera(camera, cornerLesson || shot?.step === "yellow-cross") : camera;
     const showCue = example.movie ? (playing || slotLesson || cornerLesson) && !orbitFrame && elapsed < timing().cue : !playing || timing().cue > 0;
     const previewing = !playing && !elapsed && !orbitFrame;
