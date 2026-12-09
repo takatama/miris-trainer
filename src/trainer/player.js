@@ -181,9 +181,6 @@ export function connectPlayer(container, example, saved, persist, onFrame, getSp
   function timing() {
     if (isFramingTurn(index)) return { cue: 0, motion: 0 };
     const group = repetitions[index];
-    if (group && cornerStep(index)) {
-      return { cue: index === group.start ? 1300 : 320, motion: 520 };
-    }
     if (group && (example.movie || example.step)) {
       return { cue: index === group.start ? 1300 : 0, motion: 240 };
     }
