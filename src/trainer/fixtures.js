@@ -1,3 +1,4 @@
+import { observationText } from "./observation-text.js";
 import { Cube, EDGES, CORNERS, FACES, IS, MIRIS, operation } from "../engine/cube.js";
 import { slotAt, workSlots } from "../engine/conditions.js";
 import { solveScramble } from "../engine/solver.js";
@@ -14,15 +15,22 @@ export const sources = [
 ];
 
 const tokens = action => action.operations.map(({ token }) => token);
-const runs = sources.map(source => {
+const runs = new Map();
+function getRun(source) {
+  if (runs.has(source)) return runs.get(source);
   const result = solveScramble(source);
   const states = [new Cube().apply(source)];
   for (const action of result.history) states.push(states.at(-1).apply(tokens(action)));
-  return { ...result, source, states };
-});
-const examples = runs.flatMap(run => run.history.map((action, index) => ({
-  action, run, index, cube: run.states[index],
-})));
+  const run = { ...result, source, states };
+  runs.set(source, run);
+  return run;
+}
+let examples;
+function lessonExamples() {
+  return examples ??= sources.map(getRun).flatMap(run => run.history.map((action, index) => ({
+    action, run, index, cube: run.states[index],
+  })));
+}
 
 function fits(definition, { action, cube }) {
   const target = action.focus[0]?.position;
@@ -33,7 +41,7 @@ function fits(definition, { action, cube }) {
 }
 
 function chooseExample(chapter, definition) {
-  const candidates = examples.filter(item => item.action.step === chapter.id &&
+  const candidates = lessonExamples().filter(item => item.action.step === chapter.id &&
     definition.rules.includes(item.action.rule) && fits(definition, item));
   return candidates.find(({ action }) => action.focus[0]?.position === definition.prefer) ??
     (definition.filter === "prefer-first" ? candidates.find(({ action }) => action.rule === definition.rules[0]) : undefined) ??
@@ -78,13 +86,21 @@ function goalFocus(chapter, cube, workSlot) {
 }
 
 export const course = chapters.map(chapter => {
-  const cases = chapter.cases.map(definition => ensureExample(chapter, definition));
-  const run = runs[0];
-  const stage = run.stages.find(item => item.step === chapter.id);
-  const cube = run.states[stage.to];
+  let cases, target;
   return {
-    ...chapter, cases,
-    target: { cube, positions: goalFocus(chapter, cube, stage.workSlot), workSlot: chapter.number >= 3 && chapter.number <= 5 ? stage.workSlot : null },
+    ...chapter,
+    get cases() {
+      return cases ??= chapter.cases.map(definition => ensureExample(chapter, definition));
+    },
+    get target() {
+      if (target) return target;
+      const run = getRun(sources[0]);
+      const stage = run.stages.find(item => item.step === chapter.id);
+      const cube = run.states[stage.to];
+      target = { cube, positions: goalFocus(chapter, cube, stage.workSlot),
+        workSlot: chapter.number >= 3 && chapter.number <= 5 ? stage.workSlot : null };
+      return target;
+    },
   };
 });
 
@@ -199,31 +215,11 @@ export function observationScene(cube, action, includeDestination = true) {
 }
 
 export function observationWords(action) {
-  if (action?.rule === "insert-corner-up") {
-    return "白が上を向いたコーナーを、破線のスロットの真上に合わせます。白を上にしたまま、右の4手で入れます。";
-  }
-  if (action?.rule.startsWith("insert-")) {
-    const moving = action.rule.startsWith("insert-pair") ? "囲んだ2つのピース" : "囲んだコーナー";
-    return `${moving}を、破線で囲んだスロットの上へ。白を手前に向け、表示された4手で入れます。`;
-  }
-  if (action?.rule.startsWith("pair-")) {
-    return "囲んだエッジの横の色をセンターに合わせます。破線の場所からコーナーを上げ、2つを組にします。";
-  }
-  switch (action?.rule) {
-    case "lift": return "囲んだ白を、赤い印の場所へ移します。黄色センターのとなりに、白が1つ増えます。";
-    case "lift-with-space": return "上の段を回して、赤い印の場所にある白をよけます。それから囲んだ白を入れます。";
-    case "half-from-bottom": return action.operations.length === 1 ?
-      "白が下を向いています。側面を半回転させ、囲んだ白を黄色センターのとなりまで一気に上げます。" :
-      "上段の花びらをよけて、側面を半回転させます。囲んだ白が黄色センターのとなりに来ます。";
-    case "lift-from-bottom": return "白が横を向いているので、側面を続けて2回回し、囲んだ白を赤い印まで移します。";
-    case "raise-from-bottom": return "下の段にある、囲んだ白いエッジを、赤い印がある中段へ出します。";
-    case "lower-flipped-top": return "白が横を向いています。囲んだエッジを、赤い印がある中段へ出します。";
-    case "match-and-drop": return "囲んだ白いエッジの横の色にセンターを合わせます。面を半回転させて、下面の赤い印へ下ろします。";
-    case "extract-corner":
-    case "extract-edge": return "破線のスロットにあるピースを、上の段に取り出します。";
-    default: return (action?.reason ?? "全面完成")
-      .replaceAll("右手の手順", "右の4手").replaceAll("左手の手順", "左の4手");
-  }
+  const rule = action?.rule;
+  if (rule === "half-from-bottom" && action.operations.length > 1) return observationText["half-from-bottom-with-space"];
+  const group = rule?.startsWith("insert-pair") ? "insert-pair" : rule?.split("-")[0];
+  return observationText[rule] ?? observationText[group] ?? (action?.reason ?? "全面完成")
+    .replaceAll("右手の手順", "右の4手").replaceAll("左手の手順", "左の4手");
 }
 
 export function focusedPositions(cube, focus) {
@@ -237,11 +233,11 @@ export function workPositions(cube, workSlot) {
 }
 
 // Seed 159 shows all seven stages and starts STEP 3 with both matching pieces on top.
-const observationRuns = [runs[5], runs[2], ...runs.slice(0, 2), ...runs.slice(3, 5)];
+const observationRuns = [5, 2, 0, 1, 3, 4];
 export const observationCount = observationRuns.length;
 
 export function observation(index = 0) {
-  const run = observationRuns[index];
+  const run = getRun(sources[observationRuns[index]]);
   const moves = [];
   const frames = [];
   const actionStarts = [];

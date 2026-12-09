@@ -11,9 +11,11 @@ const repeat = (algorithm, n) => Array.from({ length: n }, () => algorithm).flat
 const samePosition = (a, b) => pieceKey(a) === pieceKey(b);
 const whiteEdges = (cube, positions) => positions.filter(pos => cube.piece(pos).includes("W"));
 
+class StepBlocked extends Error {}
+
 function choose(cube, options, predicate, reason) {
   const moves = options.find(candidate => predicate(cube.apply(candidate)));
-  if (!moves) throw new Error(reason);
+  if (!moves) throw new StepBlocked(reason);
   return moves;
 }
 
@@ -54,8 +56,8 @@ class Run {
   act(rule, reason, moves, positions = [], progress = "") {
     const before = this.cube;
     const key = JSON.stringify([rule, before.key, this.work, progress]);
-    if (this.seen.has(key)) throw new Error(`同じ判断状態に戻りました: ${rule}`);
-    if (this.actions >= this.maxActions) throw new Error(`操作上限に達しました: ${rule}`);
+    if (this.seen.has(key)) throw new StepBlocked(`同じ判断状態に戻りました: ${rule}`);
+    if (this.actions >= this.maxActions) throw new StepBlocked(`操作上限に達しました: ${rule}`);
     this.seen.add(key);
     this.cube = before.apply(moves);
     this.actions++;
@@ -73,10 +75,10 @@ class Run {
   note(step, solver) {
     this.step = step.id;
     this.seen = new Set();
-    if (!step.start(this.cube, this.work)) throw new Error(`開始条件を満たしていません: ${this.step}`);
+    if (!step.start(this.cube, this.work)) throw new StepBlocked(`開始条件を満たしていません: ${this.step}`);
     const from = this.actions;
     solver(this);
-    if (!step.end(this.cube, this.work)) throw new Error(`終了条件を満たしていません: ${this.step}`);
+    if (!step.end(this.cube, this.work)) throw new StepBlocked(`終了条件を満たしていません: ${this.step}`);
     this.stages.push({ step: step.id, from, to: this.actions, workSlot: this.work ?? null });
   }
 }
@@ -105,7 +107,7 @@ function daisy(run) {
     }
     if (whiteEdges(run.cube, U_EDGES).filter(pos => run.cube.sticker(pos, "U") === "W").length <
         whiteEdges(cube, U_EDGES).filter(pos => cube.sticker(pos, "U") === "W").length) {
-      throw new Error("デイジーの花びらが失われました");
+      throw new StepBlocked("デイジーの花びらが失われました");
     }
   }
 }
@@ -119,7 +121,7 @@ function whiteCross(run) {
     const setup = align(cube, "Dw", next => next.sticker(position, side) === next.center(side));
     run.act("match-and-drop", "花びらの側面色にセンターを合わせ、白センターまで半回転で下ろします。",
       [...setup, `${side}2`], [position]);
-    if (preserved.some(piece => !run.cube.isSolved(run.cube.locate(piece)))) throw new Error("白十字が崩れました");
+    if (preserved.some(piece => !run.cube.isSolved(run.cube.locate(piece)))) throw new StepBlocked("白十字が崩れました");
   }
 }
 
@@ -129,7 +131,7 @@ function insertCorner(run, id, piece, phase) {
   const aligned = run.cube.apply(setup);
   const above = aligned.locate(piece);
   const whiteFace = [...above].find(face => aligned.sticker(above, face) === "W");
-  if (phase === "pair" && whiteFace === "U") throw new Error("組を作った後も白が上を向いています");
+  if (phase === "pair" && whiteFace === "U") throw new StepBlocked("組を作った後も白が上を向いています");
   const hand = gripHand(aligned, id, whiteFace === "U" ? undefined : aligned.center(whiteFace));
   const count = whiteFace === "U" ? 3 : 1;
   const focus = phase === "pair" ? [position, run.cube.locate(id)] : [position];
@@ -146,12 +148,13 @@ function extract(run, piece, type) {
     [...gripSlot(run.cube, id), ...IS], [position]);
 }
 
-function threeSlots(run) {
-  while (workSlots(run.cube).filter(slot => slot.solved).length < 3) {
+function threeSlots(run, reserved) {
+  while (reserved ? !STEPS[2].end(run.cube, reserved) :
+    workSlots(run.cube).filter(slot => slot.solved).length < 3) {
     const cube = run.cube;
     const slots = workSlots(cube);
     const protectedIds = slots.filter(slot => slot.solved).map(slot => slot.id);
-    const slot = slots.find(item => !item.solved);
+    const slot = slots.find(item => !item.solved && item.id !== reserved);
     const corner = cube.home(slot.corner);
     const edge = slot.id;
     run.work = slot.id;
@@ -168,7 +171,7 @@ function threeSlots(run) {
         if (!run.cube.isSolved(slotAt(run.cube, slot.id).corner)) insertCorner(run, slot.id, corner, "corner");
       }
       const position = run.cube.locate(edge);
-      if (!position.includes("U")) throw new Error("組にするエッジが上段にありません");
+      if (!position.includes("U")) throw new StepBlocked("組にするエッジが上段にありません");
       const color = run.cube.sticker(position, sides(position)[0]);
       const setup = align(run.cube, "U", next => sides(next.locate(edge)).some(face => next.center(face) === color));
       const hand = gripHand(run.cube.apply(setup), slot.id, color);
@@ -178,11 +181,11 @@ function threeSlots(run) {
     }
     if (!slotAt(run.cube, slot.id).solved ||
         protectedIds.some(id => !slotAt(run.cube, id).solved) || !STEPS[1].end(run.cube)) {
-      throw new Error("スロット挿入で白十字または完成スロットが崩れました");
+      throw new StepBlocked("スロット挿入で白十字または完成スロットが崩れました");
     }
   }
   const work = workSlots(run.cube).find(slot => !slot.solved);
-  run.work = work?.id ?? workSlots(run.cube)[0].id;
+  run.work = reserved ?? work?.id ?? workSlots(run.cube)[0].id;
   run.act(work ? "reserve-slot" : "reserve-complete-slot",
     work ? "残る1スロットを次の工程の作業場所にします。" : "4つとも完成しているので、必要なときに使う1スロットを指定します。",
     [], [slotAt(run.cube, run.work).edge, slotAt(run.cube, run.work).corner]);
@@ -203,7 +206,7 @@ function yellowCross(run) {
       [...hand.grip, ...setup, ...hand.algorithm], [slot.edge]);
     const count = U_EDGES.filter(pos => run.cube.sticker(pos, "U") === "Y").length;
     if (count !== oldCount + Number(Boolean(yellowFace)) || !STEPS[2].end(run.cube, run.work)) {
-      throw new Error("黄十字の操作で保護対象が崩れました");
+      throw new StepBlocked("黄十字の操作で保護対象が崩れました");
     }
   }
 }
@@ -234,11 +237,11 @@ function yellowAlignment(run) {
       const next = cube.apply(moves);
       return (next.isSolved("UF") && next.isSolved("UB")) || (next.isSolved("UR") && next.isSolved("UL"));
     });
-    if (!opposite) throw new Error("黄エッジの整列パターンが見つかりません");
+    if (!opposite) throw new StepBlocked("黄エッジの整列パターンが見つかりません");
     run.act("exchange-opposite", "側面色が合う2個が向かい合うので、隣り合う2個を合わせられる並びに変えます。",
       exchange, U_EDGES);
     if (!U_EDGES.every(pos => run.cube.sticker(pos, "U") === "Y") || !STEPS[2].end(run.cube, run.work)) {
-      throw new Error("黄エッジの交換で保護対象が崩れました");
+      throw new StepBlocked("黄エッジの交換で保護対象が崩れました");
     }
   }
 }
@@ -252,9 +255,9 @@ function bottomUnsolved(cube) {
   return D_CORNERS.filter(pos => !aligned.isSolved(aligned.locate(cube.piece(pos))));
 }
 
-function threeMoreCorners(run) {
+function threeMoreCorners(run, resume = false) {
   if (STEPS[5].end(run.cube)) return;
-  const grip = orient(run.cube, "W", cube => {
+  const grip = resume ? [] : orient(run.cube, "W", cube => {
     const unsolved = U_CORNERS.filter(pos => !cube.isSolved(pos));
     return !unsolved.length || unsolved.includes("UFR");
   });
@@ -306,7 +309,7 @@ function finalCorners(run) {
   const cube = run.cube;
   if (finalCornersDone(cube)) return;
   const bad = CORNERS.filter(pos => !cube.isSolved(pos));
-  if (bad.length !== 2) throw new Error("最後の未完成コーナーが2個ではありません");
+  if (bad.length !== 2) throw new StepBlocked("最後の未完成コーナーが2個ではありません");
   const pieces = bad.map(pos => cube.piece(pos));
   const common = [...bad[0]].find(face => bad[1].includes(face));
   const solved = new Cube();
@@ -329,8 +332,10 @@ function finalCorners(run) {
   }
   if (grip.length) run.act("corners-down", "最後のコーナー2個が下段に来るように持ち替えます。",
     grip, pieces.map(piece => run.cube.locate(piece)));
-  reference = reference.apply(grip);
-  const setupHistory = [];
+  finishCornerTwists(run, pieces, reference.apply(grip), restoreFace, []);
+}
+
+function finishCornerTwists(run, pieces, reference, restoreFace, setupHistory) {
   for (const piece of pieces) {
     const current = run.cube;
     const setup = align(current, "D", next => next.piece("DFR") === piece);
@@ -357,6 +362,94 @@ function finalCorners(run) {
 const CORNERS_FACE_OPPOSITE = { U: "D", D: "U", L: "R", R: "L", F: "B", B: "F" };
 const SIDE_AND_VERTICAL = [...SIDE_FACES, "U", "D"];
 const solvers = [daisy, whiteCross, threeSlots, yellowCross, yellowAlignment, threeMoreCorners, finalCorners];
+
+function decisionRun(cube, step, work) {
+  const run = new Run(cube, true, 200);
+  run.step = step;
+  run.seen = new Set();
+  run.work = work;
+  return run;
+}
+
+// At a decision boundary in the final stage, the reference board differs
+// from solved by at most the diagonal setup and the accumulated D offset.
+function finalContinuation(cube, work) {
+  const solved = new Cube();
+  const oriented = solved.apply(orient(solved, cube.center("U"), next => next.center("F") === cube.center("F")));
+  for (const face of [null, ...FACES]) {
+    const setup = face ? [`${face}2`] : [];
+    const prepared = oriented.apply(setup);
+    for (const offset of offsets("D")) {
+      const reference = prepared.apply(offset);
+      if (!D_EDGES.every(pos => [...pos].every(side => cube.sticker(pos, side) === reference.sticker(pos, side)))) continue;
+      if (!D_CORNERS.every(pos => cube.piece(pos) === reference.piece(pos))) continue;
+      const remaining = D_CORNERS.filter(pos => [...pos].some(side => cube.sticker(pos, side) !== reference.sticker(pos, side)));
+      if (remaining.length > 2) continue;
+      const run = decisionRun(cube, "final-corners", work);
+      try {
+        finishCornerTwists(run, remaining.map(pos => cube.piece(pos)), reference, face && cube.center(face), [...offset]);
+      } catch (error) {
+        if (error instanceof StepBlocked) continue;
+        throw error;
+      }
+      if (finalCornersDone(run.cube)) return run.history;
+    }
+    // Immediately after diagonal setup the two corners may still need a regrip.
+    if (face) {
+      const before = cube.apply(setup);
+      if (!STEPS[6].start(before) || finalCornersDone(before)) continue;
+      const run = decisionRun(before, "final-corners", work);
+      finalCorners(run);
+      if (run.history[0]?.rule === "diagonal-setup" && run.history[0].operations[0].token === setup[0]) {
+        return run.history.slice(1);
+      }
+    }
+  }
+  return null;
+}
+
+// The stage entry condition need not still hold after a valid decision.
+export function planStep(cube, stepId, workSlot) {
+  const index = STEPS.findIndex(step => step.id === stepId);
+  if (index < 0) throw new RangeError(`不明なステップ: ${stepId}`);
+  const step = STEPS[index];
+  if (step.end(cube, workSlot)) return [];
+  const run = decisionRun(cube, stepId, workSlot);
+  if (index < 5) {
+    const grip = orient(cube, "Y");
+    if (grip.length) run.act("yellow-up", "黄センターが上になるように持ち替えます。", grip,
+      [FACES.find(face => cube.center(face) === "Y")]);
+  }
+  if (stepId === "three-more-corners" && !["Y", "W"].includes(cube.center("U"))) {
+    run.act("white-up", "白センターが上になるように持ち替えます。", orient(cube, "W"));
+  }
+  const current = run.cube;
+  const ready = step.start(current, workSlot);
+  const dropping = stepId === "white-cross" && D_EDGES.filter(pos => current.isSolved(pos)).length +
+    U_EDGES.filter(pos => current.sticker(pos, "U") === "W").length === 4;
+  if (stepId === "three-slots" && workSlot && !slotAt(current, workSlot)) {
+    throw new RangeError(`不明な作業スロット: ${workSlot}`);
+  }
+  try {
+    if (ready || dropping) {
+      if (stepId === "three-slots") threeSlots(run, workSlot);
+      else solvers[index](run);
+      if (step.end(run.cube, workSlot ?? run.work)) return run.history;
+    }
+
+    // The final stages can temporarily displace pieces protected at entry.
+    if (stepId === "final-corners") {
+      const tail = finalContinuation(cube, workSlot);
+      if (tail) return tail;
+    } else if (stepId === "three-more-corners" && current.center("U") === "W") {
+      threeMoreCorners(run, true);
+      if (step.end(run.cube)) return run.history;
+    }
+  } catch (error) {
+    if (!(error instanceof StepBlocked)) throw error;
+  }
+  return solve(cube).history;
+}
 
 export function solve(cube, { record = true, maxActions = 200 } = {}) {
   if (!Number.isInteger(maxActions) || maxActions < 0) throw new RangeError("maxActions は非負整数で指定してください");

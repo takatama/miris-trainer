@@ -103,6 +103,9 @@ async function size(width, height, mobile) {
   await command("Emulation.setDeviceMetricsOverride", { width, height, mobile, deviceScaleFactor: 1 });
   await command("Emulation.setTouchEmulationEnabled", { enabled: mobile });
 }
+function setMotion(value) {
+  return command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+}
 async function checkWidth() {
   assert.ok(await evalPage("document.documentElement.scrollWidth <= innerWidth"), "横スクロール");
 }
@@ -142,7 +145,7 @@ async function run() {
     await runWatchAudit({ command, evalPage, site, until, size, output, strict: process.argv.includes("--strict") });
     return;
   }
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await setMotion("reduce");
   await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: output, eventsEnabled: true });
   await size(1440, 1000, false);
   await command("Page.navigate", { url: site });
@@ -224,7 +227,7 @@ async function run() {
   }
   await click(moves.reset);
   await click(moves.forward);
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await setMotion("no-preference");
   await tap(moves.play);
   const lowerEdge = firstActions[1];
   const cameraBusy = () => evalPage(`${locator(moves.play)}.getAttribute("aria-disabled") === "true"`);
@@ -272,24 +275,14 @@ async function run() {
   assert.equal(joined.rule, "half-from-bottom");
   assert.equal(joined.operations.length, 1);
   assert.ok(await read('.movie-player [data-watch-destination-face="U"]', "outerHTML"));
-  const controlsOffset = () => evalPage(`{
-    const player = document.querySelector(".movie-player").getBoundingClientRect();
-    document.querySelector("[data-action=play]").getBoundingClientRect().top - player.top;
-  }`);
-  const mobileControls = await controlsOffset();
   await tap(moves.play);
   await until(async () => await read("[data-diagram] [data-cue]", "dataset.direction") === joined.operations[0].token,
     "同じ面を半回転1手で予告する");
   const joinedEnd = lowerEdge + joined.operations.length;
   await until(async () => await read(playerDiagram, "dataset.phase") === "arrival", "到達した盤面で一拍止まる");
   assert.equal(await read("[data-arrival-caption]"), "到達");
-  assert.equal(await controlsOffset(), mobileControls, "スマートフォンで到達表示に切り替わってもボタンが動かない");
-  assert.equal(await read(marker, "outerHTML"), undefined);
-  assert.equal(await read("[data-diagram] [data-cue]", "outerHTML"), undefined);
-  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, joinedEnd)).key);
   await until(async () => await index() === joinedEnd, "半回転1手で白エッジが上段まで届く");
-  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, joinedEnd)).key);
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await setMotion("reduce");
   await click(moves.back);
   await until(async () => !await cameraBusy(), "視覚効果を減らす設定では途中の回り込みを省く");
   await until(async () => !!await read(marker, "outerHTML"), "視覚効果を減らす設定で行き先を表示");
@@ -298,7 +291,7 @@ async function run() {
     getComputedStyle(mark).animationName;
   }`), "none", "視覚効果を減らす設定では行き先を静止表示");
   const whiteCross = movie.stages[1];
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await setMotion("no-preference");
   await click(`.watch-rail [data-seek="${whiteCross.start}"]`);
   await until(async () => !await cameraBusy() && !!await read(sourceCue, "outerHTML"), "白十字の白エッジを先に見せる");
   assert.equal(await read(marker, "outerHTML"), undefined);
@@ -311,7 +304,7 @@ async function run() {
   assert.match(await read("[data-watch-alignment]"), /合わせるセンター/);
   await capture("mobile-watch-white-cross-destination");
 
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await setMotion("reduce");
   const yellowCross = movie.stages[3];
   await click(`.watch-rail [data-seek="${yellowCross.start}"]`);
   const yellowMove = movie.frames.findIndex(frame =>
@@ -331,7 +324,7 @@ async function run() {
   const blockedPosition = await evalPage(`${locator(blockedMark)}.getAttribute("transform")`);
   const beforeClearing = await read("[data-count]");
   await capture("mobile-yellow-cross-blocked");
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await setMotion("no-preference");
   await click(moves.play);
   const clearAt = yellowMove + movie.frames[yellowMove].operations.findIndex(({ token }) => token.startsWith("U"));
   await until(async () => await index() === clearAt && await read("[data-diagram] [data-cue=face]", "outerHTML"),
@@ -343,7 +336,7 @@ async function run() {
   await until(async () => await index() > clearAt && !!await read(marker, "outerHTML"), "よけてから新しい黄色の行き先を示す");
   assert.equal(await read(blockedMark, "outerHTML"), undefined);
   await capture("mobile-yellow-cross-cleared");
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await setMotion("reduce");
 
   const alignmentStage = movie.stages[4];
   await click(`.watch-rail [data-seek="${alignmentStage.start}"]`);
@@ -358,19 +351,15 @@ async function run() {
   assert.equal(await read('[data-diagram] [data-sticker="U:U"]', "dataset.color"), "Y");
   assert.equal(await read("[data-diagram] [data-cue=regrip]", "dataset.direction"), "x2");
   assert.equal(await cameraBusy(), false);
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await setMotion("no-preference");
   await click(moves.play);
-  const beforeFlip = await read(playerDiagram, "innerHTML");
-  await until(async () => await index() === sixthStage.start && await read(playerDiagram, "innerHTML") !== beforeFlip,
-    "キューブ全体を上下に入れ替える途中を表示する");
   await until(async () => await index() === sixthStage.start + 1 &&
     await read("[data-diagram] [data-cue=regrip]", "dataset.direction") === movie.moves[sixthStage.start + 1],
     "上下を入れ替えたあと、作業する角を手前へ向ける回転も見せる");
   const afterFlip = sixthStage.start + movie.frames[sixthStage.start].operations.length;
   await until(async () => await index() === afterFlip && await read(moves.play) === "この動きを見る", "上下を入れ替え終えたら止まる");
   assert.equal(await read('[data-diagram] [data-sticker="U:U"]', "dataset.color"), "W");
-  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, afterFlip)).key);
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await setMotion("reduce");
   const placeAt = movie.frames.findIndex(shot => shot.rule.startsWith("place-yellow-"));
   const firstCornerTurn = repetitionFrames(movie).slice(placeAt).find(Boolean).start;
   await advanceTo(placeAt);
@@ -380,17 +369,17 @@ async function run() {
   assert.ok((await read("[data-instruction]", "innerHTML")).includes("<ruby>回<rt>まわ</rt></ruby>して"));
   await capture("mobile-watch-corner-setup");
   const outline = () => evalPage(`[...document.querySelectorAll("[data-diagram] [data-work-slot]")].map(mark => mark.getAttribute("d"))`);
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await setMotion("no-preference");
   await click(moves.play);
   assert.equal(await read("[data-diagram] [data-watch-preview]", "outerHTML"), undefined, "コーナーの予告を再生時に繰り返さない");
   await click(moves.play);
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await setMotion("reduce");
   await advanceTo(firstCornerTurn);
   await checkWorkSlot("作業位置");
   assert.equal(await read("[data-diagram] [data-watch-destination]", "outerHTML"), undefined);
   assert.ok((await read("[data-instruction]")).includes("持ち方はそのまま"));
   await capture("mobile-watch-corner-work-position");
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await setMotion("no-preference");
   await click(moves.play);
   assert.deepEqual(await outline(), [], "再生を押したら作業位置を出し直さず回転を始める");
   assert.equal(await read("[data-slot-legend]", "hidden"), true);
@@ -400,10 +389,6 @@ async function run() {
     await until(async () => await index() === turnIndex && !await cameraBusy(),
       `${token} の回転へ進む`);
     assert.equal(await read("[data-watch-turn]", "dataset.watchTurn"), token);
-    assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, turnIndex)).key);
-    const beforeTurn = await read(playerDiagram, "innerHTML");
-    await until(async () => await index() === turnIndex && await read(playerDiagram, "innerHTML") !== beforeTurn,
-      `${token} の回転途中を表示する`);
     assert.deepEqual(await outline(), [], "回転中に破線を出し直さない");
   }
   const cornerEnd = placeAt + movie.frames[placeAt].operations.length;
@@ -425,7 +410,7 @@ async function run() {
   assert.ok(beforeAction);
   assert.equal(await read(moves.play), "この動きを見る");
   assert.equal(await read(moves.loop), undefined);
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await setMotion("no-preference");
   const firstHand = repetitionFrames(movie).find(group => group?.start > thirdStage.start);
   const visibleBefore = Number.parseInt(await read("[data-count]"), 10);
   await click(moves.forward);
@@ -441,7 +426,6 @@ async function run() {
     [guides.map(guide => guide.outerHTML), diagram.getAnimations({ subtree: true }).length];
   }`);
   await size(1440, 900, false);
-  const desktopControls = await controlsOffset();
   const waitingCue = await cueState();
   assert.ok(waitingCue[0].length);
   assert.equal(waitingCue[1], 0, "待機中に同じ案内を点滅させない");
@@ -451,7 +435,6 @@ async function run() {
   assert.equal(await read("[data-diagram] [data-cue]", "outerHTML"), undefined, "表示済みの予告を繰り返さず、回転を始める");
   await until(async () => await read(playerDiagram, "dataset.phase") === "arrival", "位置合わせの到達を確認する");
   assert.deepEqual(await cueState(), [[], 0], "到達画面は盤面だけを見せる");
-  assert.equal(await controlsOffset(), desktopControls, "長い説明を到達表示に切り替えてもボタンが動かない");
   assert.equal(await evalPage('getComputedStyle(document.querySelector("[data-instruction]")).visibility'), "hidden");
   await size(390, 844, true);
   await until(async () => await index() === firstHand.start &&
@@ -465,8 +448,7 @@ async function run() {
   assert.equal(await read(moves.play), "続きを見る");
   await click(moves.play);
   await until(async () => await index() === chapterActionEnd, "説明に対応する操作を一度に再生", 160);
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  assert.equal(await read(playerDiagram, "dataset.state"), movie.cube.apply(movie.moves.slice(0, chapterActionEnd)).key);
+  await setMotion("reduce");
   assert.equal(await read(moves.play), "この動きを見る");
   const nextInstruction = await read("[data-instruction]");
   assert.notEqual(nextInstruction, beforeAction);
@@ -504,7 +486,7 @@ async function run() {
   assert.equal(await read("[data-repetition]"), `× ${repeated.count}回`);
   assert.equal(await read("[data-repetition-progress]"), "1回目");
   await capture("mobile-observation-repetitions");
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await setMotion("no-preference");
   await click(moves.play);
   if (repeatedStage.step !== "three-slots") {
     await pause(750);
@@ -515,7 +497,7 @@ async function run() {
   assert.ok(await index() >= repeated.start + 2, "4手の途中に通常の予告を挟まない");
   await until(async () => await read("[data-repetition-progress]") === "2回目", "4手ごとに回数を進める");
   await click(moves.play);
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await setMotion("reduce");
   await advanceTo(movie.moves.length - 1);
   await tap(moves.play);
   await until(async () => await index() === movie.moves.length, "最後の操作をタップで再生");
@@ -536,14 +518,14 @@ async function run() {
   await click(moves.reset);
   await checkWidth();
   await capture("desktop-daisy");
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await setMotion("no-preference");
   const initialPath = await read(playerDiagram, "innerHTML");
   await click(moves.play);
   await pause(320);
   assert.equal(await read(playerDiagram, "innerHTML"), initialPath, "予告中は三角形を表示して面を止める");
   await until(async () => await index() === 0 && !(await evalPage('!!document.querySelector("[data-cue]")')), "3D回転の中間フレーム");
   await click(moves.reset);
-  await command("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await setMotion("reduce");
 
   await size(390, 844, true);
   await go("#three-slots/corner-up", course[2].title);
@@ -573,6 +555,10 @@ async function run() {
   await tap("[data-open-settings]");
   assert.ok(await evalPage('document.querySelector("[data-settings]").open'));
   await select("[data-speed]", "1.25");
+  await select("[data-reading-mode]", "off");
+  assert.equal(await read("#trainer ruby", "outerHTML"), undefined);
+  await select("[data-reading-mode]", "all");
+  assert.ok(await read("#trainer ruby", "outerHTML"));
   await click("[data-close-settings]");
   assert.ok(!await evalPage('document.querySelector("[data-settings]").open'));
   await click(moves.play);

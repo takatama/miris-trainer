@@ -1,7 +1,6 @@
-import { randomBytes } from "node:crypto";
 import { FACES } from "./cube.js";
 
-export function scramble({ seed = randomBytes(4).readUInt32LE(), length = 25 } = {}) {
+export function scramble({ seed = globalThis.crypto.getRandomValues(new Uint32Array(1))[0], length = 25 } = {}) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError("seed は符号なし32ビット整数で指定してください");
   if (!Number.isInteger(length) || length < 1 || length > 1000) throw new RangeError("length は1～1000の整数で指定してください");
   let state = seed;

@@ -2,7 +2,7 @@ import { IS, MIRIS, operation } from "../engine/cube.js";
 import { cubeSvg, orbitView, palette, slotView, teachingViews, turnView } from "./diagram.js";
 import { focusedPositions, observationScene, observationWords, slotCaption, workPositions, yellowSideMatches } from "./fixtures.js";
 import { icon } from "./ui.js";
-import { ruby } from "./reading.js";
+import { uiRuby as ruby } from "./reading.js";
 
 const faces = { U: "上面", R: "右面", F: "正面", D: "下面", L: "左面", B: "背面", Dw: "下の2段", Uw: "上の2段" };
 const grips = { x: "右面を軸に", y: "上面を軸に", z: "正面を軸に" };
