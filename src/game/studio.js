@@ -2,7 +2,7 @@ import "./studio.css";
 import initialCampaign from "../scenarios/campaign.json";
 import { parseMoves } from "../engine/cube.js";
 import { scramble } from "../engine/scramble.js";
-import { actions, goalIds, goalPositions, guardIds, lessonSteps, mechanics, prepare, promptIssue, promptLimit, solverHistory, stickerIds, textFields, verifyCampaign, verifyLesson, verifyQuest, views } from "../scenarios/model.js";
+import { actions, goalIds, goalPositions, guardIds, hasIntroduction, lessonSteps, mechanics, prepare, promptIssue, promptLimit, solverHistory, stickerIds, textFields, verifyCampaign, verifyLesson, verifyQuest, views } from "../scenarios/model.js";
 import { ruby } from "../trainer/reading.js";
 
 const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
@@ -126,6 +126,13 @@ export function mountStudio(root) {
         field("お手本の説明",text("demo-text",quest.demo.text)) +
         field("お手本の初期盤面（逆手順）",text("demo-setup",quest.demo.inverseMoves.join(" "))) +
         field("お手本の回転手順",text("demo-moves",quest.demo.moves.join(" ")))) : ""}
+      ${["mission","combo"].includes(quest.mechanic) ? block("やってみようガイド",
+        check("guide-enabled","ガイドと作業場所を表示",Boolean(quest.guide)) +
+        (quest.guide ? field("ガイドの説明",`<textarea name="guide-text" rows="3">${escape(quest.guide.text)}</textarea>`) +
+          check("guide-slot:DFR","右手前下",quest.guide.slots.includes("DFR")) +
+          check("guide-slot:DLF","左手前下",quest.guide.slots.includes("DLF")) +
+          check("guide-underside","底から見た白い角を表示",quest.guide.underside) +
+          field("お手本で見せるタップ数",text("guide-taps",quest.guide.taps,'type="number" min="1" max="5" placeholder="空欄なら最後まで"')) : "")) : ""}
       ${field("ゴール",select("goal",goalIds.map(id => [id,goalLabels[id]]),quest.goal.id))}
       ${field("保護条件",select("guard",guardIds.map(id => [id,guardLabels[id]]),quest.guard.id))}
       ${check("gauge","安心ゲージ",quest.guard.reassuranceGauge)}
@@ -190,7 +197,7 @@ export function mountStudio(root) {
       } catch (error) {
         badge("tutorial-curve",false,error.message);
       }
-      get("demo").hidden = sandbox || !(quest.stage === "A" || quest.demo);
+      get("demo").hidden = sandbox || !hasIntroduction(quest);
       try {
         if (fieldErrors.size) throw new Error(fieldErrors.values().next().value);
         const result = verifyQuest(quest);
@@ -274,6 +281,7 @@ export function mountStudio(root) {
       quest.mechanic = value;
       if (value !== "mission") delete quest.stage;
       if (value !== "combo") delete quest.demo;
+      if (!["mission","combo"].includes(value)) delete quest.guide;
       quest.controls = [];
       quest.macroMode = "locked";
       if (value === "spot") { quest.goal = {id:"sticker",params:{}}; quest.targetStickers ??= ["UF:U"]; }
@@ -299,6 +307,17 @@ export function mountStudio(root) {
       else mask.delete(key);
       quest.goalPreview.stickers = [...mask];
     } else if (name === "demo-text") quest.demo.text = value;
+    else if (name === "guide-enabled") {
+      if (checked) quest.guide = {text:quest.copy.tip,slots:["DFR"]};
+      else delete quest.guide;
+      return rerender();
+    } else if (name === "guide-text") quest.guide.text = value;
+    else if (kind === "guide-slot") quest.guide.slots = checked ? [...quest.guide.slots,key] : quest.guide.slots.filter(pos => pos !== key);
+    else if (name === "guide-underside") quest.guide.underside = checked;
+    else if (name === "guide-taps") {
+      if (value) quest.guide.taps = Number(value);
+      else delete quest.guide.taps;
+    }
     else if (name === "target-positions") {
       const positions = value.toUpperCase().trim().split(/\s+/).filter(Boolean);
       if (positions.every(pos => goalPositions.includes(pos))) quest.goal.params.positions = positions;

@@ -27,6 +27,8 @@ export function promptIssue(text, mechanic) {
   return "";
 }
 
+export const hasIntroduction = quest => quest.stage === "A" || Boolean(quest.demo || quest.guide);
+
 export const textFields = ["prompt", "tip", "success", "guardTriggered"];
 const historyCache = new Map();
 
@@ -270,6 +272,13 @@ export function verifyQuest(quest, colorOffset = 0) {
   if (quest.demo !== undefined || quest.mechanic === "combo") require(isObject(quest.demo) &&
     sequence(quest.demo.inverseMoves) && sequence(quest.demo.moves) && quest.demo.moves.length > 0 &&
     quest.demo.moves.length <= 8 && isText(quest.demo.text), "コンボのお手本を指定してください");
+  if (quest.guide !== undefined) {
+    const guide = quest.guide;
+    require(["mission","combo"].includes(quest.mechanic) && isObject(guide) && isText(guide.text) && included(guide.slots,["DFR","DLF"]) &&
+      guide.slots.length >= 1 && new Set(guide.slots).size === guide.slots.length &&
+      (guide.underside === undefined || typeof guide.underside === "boolean") &&
+      (guide.taps === undefined || integer(guide.taps,1,5)), "やってみようガイドの設定が不正です");
+  }
   if (params.work !== undefined) require(typeof params.work === "string" && /^[BGOR]{2}$/.test(params.work), "作業用スロットの色が不正です");
   const board = prepare(quest, colorOffset);
   if (quest.mechanic === "spot") {
@@ -320,9 +329,39 @@ export function verifyQuest(quest, colorOffset = 0) {
 
 export function verifyLesson(chapter, results = chapter.quests.map(quest => ({quest,...verifyQuest(quest)}))) {
   const steps = results.filter(({quest}) => quest.mechanic === "mission");
-  if (!isText(chapter.intro) || results[0]?.quest.stage !== "A" ||
+  const initial = chapter.id === 0 ? results[3]?.quest : steps[0]?.quest;
+  if (!isText(chapter.intro) || initial?.stage !== "A" ||
     steps.map(({quest}) => quest.stage).join("") !== "ABCD") {
     throw new Error("冒頭のゴール紹介と、ミッション A → B → C → D を用意してください");
+  }
+  if (chapter.id === 0) {
+    const [spot,right,left] = results;
+    const targets = spot?.quest.targetStickers ?? [];
+    const practice = [right,left].every((result,index) => result?.quest.mechanic === "combo" &&
+      result.quest.goal.params.macro === ["IS","MIRIS"][index] && result.path.length === 4 &&
+      result.board.cube.key === result.board.demo.key &&
+      result.board.cube.apply(result.path).key === result.board.target.key);
+    if (spot?.quest.mechanic !== "spot" || targets.length !== 2 ||
+      targets.some(id => id.split(":")[0] !== targets[0].split(":")[0]) || !practice) {
+      throw new Error("0章では同じ辺の1枚を選ぶ練習、右と左の4手の練習の順に始めてください");
+    }
+    const guided = [right,left,...steps].every(({quest,board,path}) => quest.guide &&
+      board.cube.center("F") === "B" && [...quest.controls,...path].every(token => !/^[xyz]/.test(token)) &&
+      (!quest.guide.taps || path.length >= quest.guide.taps));
+    if (!guided) throw new Error("0章では青い正面と作業場所を示し、持ち替えずに解けるガイドを用意してください");
+    for (const [stage,hand,slot] of [[1,"IS","DFR"],[2,"MIRIS","DLF"]]) {
+      const {quest,board,path} = steps[stage];
+      const edge = board.target.piece("UF");
+      const start = board.cube.locate(edge);
+      const aligned = board.cube.apply(expand(path[0]));
+      const corner = board.cube.piece(slot);
+      if (!quest.guide.underside || quest.guide.slots[0] !== slot || path.length !== 2 ||
+        path[1] !== hand || !start?.includes("U") || corner.replace("W","") !== edge ||
+        board.cube.sticker(slot,"D") !== "W" || aligned.locate(edge) !== "UF" ||
+        aligned.sticker("UF","F") !== aligned.center("F")) {
+        throw new Error("0章のペア作りは、下向きの白い角と横2色が同じ辺を正面で合わせる例にしてください");
+      }
+    }
   }
   const [a,b,c,d] = steps.map(({path}) => path.length);
   if (a < 1 || a > 2 || b < 2 || b > 3 || c < b || c > 5 || a >= b || d <= c) {

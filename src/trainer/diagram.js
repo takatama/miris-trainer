@@ -228,8 +228,9 @@ export function cubeSvg(cube, {
   const screenPoint = point => project(point).split(",").map(Number);
   const chosen = new Set(focus.map(pieceKey));
   const working = new Set(work.map(pieceKey));
-  const sourceKey = pieceMarks.source ? pieceKey(pieceMarks.source) : null;
-  const landingKey = pieceMarks.destination ? pieceKey(pieceMarks.destination) : null;
+  const marksFor = value => new Set((Array.isArray(value) ? value : value ? [value] : []).map(pieceKey));
+  const sources = marksFor(pieceMarks.source);
+  const landings = marksFor(pieceMarks.destination);
   const focusedStickers = new Set(focusStickers.map(([position, face]) => `${pieceKey(position)}:${face}`));
   const move = token && moveGeometry(token);
   const angle = move ? move.turns * Math.PI / 2 * fraction : 0;
@@ -274,8 +275,8 @@ export function cubeSvg(cube, {
         }
       }
       const key = pieceKey(pos);
-      if (key === sourceKey || key === landingKey) {
-        const landingMark = key === landingKey;
+      if (sources.has(key) || landings.has(key)) {
+        const landingMark = landings.has(key);
         const markColor = landingMark ? "#14785c" : "#aa4c0e";
         const dash = landingMark ? ' stroke-dasharray="9 5"' : "";
         surface += `<g aria-hidden="true" data-piece-mark="${landingMark ? "destination" : "source"}" data-marked-sticker="${pos}:${face}">

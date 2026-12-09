@@ -153,7 +153,10 @@ async function run() {
   await evalPage("localStorage.removeItem('miris-trainer-v1'); localStorage.removeItem('miris-game-v1')");
   await command("Page.navigate", { url: new URL("ja/index.html", site).href });
   await until(async () => await evalPage('location.pathname.endsWith("/ja/index.html") && Boolean(document.querySelector("[data-game]"))'), "初めて開いたときはタップゲームを表示");
-  await until(async () => await evalPage('Boolean(document.querySelector("[data-start-intro]:enabled"))'), "ゴールのお手本が完了");
+  assert.equal(await evalPage('document.querySelector("[data-game]").dataset.quest'),"spot-edge");
+  await click("[data-menu]");
+  await click('[data-quest-link="combo-right"]');
+  await until(async () => await evalPage('Boolean(document.querySelector("[data-start-intro]:enabled"))'), "右の4手のお手本が完了");
   await click("[data-start-intro]");
   await click("[data-menu]");
   await click('.mg-links a[href="?lesson=1#watch/1"]');

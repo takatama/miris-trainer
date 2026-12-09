@@ -182,3 +182,15 @@ body:has(.mg) > .skip-link, body:has(.studio) > .skip-link { display: none; }
 .mg-demo [data-demo-caption] { display:block; min-height:15px; }
 .mg-intro[data-phase="source"] [data-demo-caption] { color:#97430e; }
 .mg-intro:is([data-phase="destination"],[data-phase="after"]) [data-demo-caption] { color:#11634c; }
+
+.mg-reference {
+  position:absolute; top:7px; right:10px; z-index:1; pointer-events:none;
+  padding:3px 6px; border-radius:5px; background:#f9fbf6e8; color:#214b3d;
+  font-size:10px; font-weight:800;
+}
+.mg-intro-figures.is-pair {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px;
+}
+.mg-intro-figures.is-pair svg {
+  width:100%; height:clamp(100px,19dvh,150px);
+}

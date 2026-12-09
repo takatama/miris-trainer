@@ -7,7 +7,7 @@ import { setTimeout as poll } from "node:timers/promises";
 import { createServer } from "vite";
 import { Cube, inverse } from "../src/engine/cube.js";
 import { scramble } from "../src/engine/scramble.js";
-import { expand, prepare, promptLimit, shortest, verifyCampaign } from "../src/scenarios/model.js";
+import { expand, hasIntroduction, prepare, promptLimit, shortest, verifyCampaign } from "../src/scenarios/model.js";
 import { scenarioSave } from "../vite.config.js";
 
 const campaign = JSON.parse(await readFile(new URL("../src/scenarios/campaign.json", import.meta.url)));
@@ -158,17 +158,24 @@ try {
       return {phase:card.dataset.phase,svg:board?.querySelector('svg')?.innerHTML,
         source:marks('source'),destination:marks('destination'),stickers,
         model:Boolean(card.querySelector('.mg-intro-goal svg')),
+        whiteUnder:Boolean(card.querySelector('[data-underside] [data-sticker$=":D"][data-color="W"][data-watch-focus]')),
+        slot:Boolean(board.querySelector('[data-work-slot]')),
         disabled:card.querySelector('[data-start-intro]').disabled,
         onScreen:card.getBoundingClientRect().bottom<=innerHeight};
     })()`);
     const before = await info();
-    if (quest.stage !== "A" && quest.mechanic !== "combo") {
+    if (!hasIntroduction(quest)) {
       assert.equal(before,null,quest.id);
       return;
     }
     assert.ok(before?.model && before.svg && before.disabled && before.onScreen,quest.id);
     assert.equal(before.phase,"source",quest.id);
     assert.ok(before.source.length,quest.id);
+    if (quest.guide) assert.ok(before.slot,quest.id + " fixed working slot");
+    if (quest.guide?.underside) {
+      assert.ok(before.whiteUnder,quest.id + " white sticker shown from below");
+      assert.equal(new Set(before.source.map(id => id.split(":")[0])).size,2,quest.id + " both pieces marked");
+    }
     assert.deepEqual(before.destination,[],quest.id);
     if (quest.id === "lesson-0-a") assert.ok(before.source.includes("UFR:U"),"the first marked corner shows its upper sticker");
     await advance(9,100);
@@ -184,7 +191,14 @@ try {
     assert.ok(moving.source.length,quest.id);
     assert.equal(moving.disabled,true,quest.id);
     assert.notDeepEqual(moving.stickers,before.stickers,quest.id + " intermediate rotation");
-    await advance(24,100);
+    if (quest.guide?.underside) {
+      await advance(4,100);
+      const aligned = await info();
+      assert.equal(aligned.phase,"aligned",quest.id);
+      assert.ok(aligned.source.includes("UF:F"),quest.id + " matching edge on the front");
+      assert.ok(aligned.stickers.some(([id,color]) => id === "UF:F" && color === "B"));
+    }
+    await advance(34,100);
     const after = await info();
     assert.equal(after.phase,"after",quest.id);
     assert.notEqual(after.svg,before.svg,quest.id);
@@ -279,6 +293,11 @@ try {
   }
 
   async function answer(quest, path, before) {
+    const anchor = () => evaluate("document.querySelector('[data-reference]').textContent");
+    if (quest.guide) {
+      assert.match(await anchor(),/^青を正面/);
+      assert.ok(await evaluate("![...document.querySelectorAll('[data-move]')].some(button=>/^[xyz]/.test(button.dataset.move))"),quest.id);
+    }
     for (let index = 0; index < path.length; index++) {
       const token = path[index];
       const selector = quest.mechanic === "spot" ? "[data-cube] " + select("sticker", token) :
@@ -289,6 +308,16 @@ try {
         await audit(quest.id + " during animation", [], before);
       }
       await advance();
+      if (quest.id === "lesson-0-d") {
+        assert.equal(await anchor(),index === path.length-1 ? "青を正面" : "青を正面 · 左手前下");
+      }
+      if (quest.id === "lesson-0-b" && index === 0) {
+        const current = (await state()).board;
+        await tap("[data-tip]");
+        await tap("[data-review-guide]");
+        await introduction(quest);
+        assert.equal((await state()).board,current,"reviewing the demo preserves the practice board");
+      }
       await audit(quest.id + " settled", quest.mechanic === "spot" ? quest.targetStickers : [], before);
     }
     assert.equal((await state()).status, "complete", quest.id);
@@ -297,6 +326,12 @@ try {
   for (const [width, height] of sizes) {
     await cdp.send("Emulation.setDeviceMetricsOverride", {width,height,deviceScaleFactor:1,mobile:true});
     await navigate("ja/");
+    await evaluate(`localStorage.clear(); localStorage.setItem("miris-game-v1",JSON.stringify({
+      current:"lesson-0-c", completed:["combo-right","lesson-1-a"], introductions:["lesson-0-c"],
+      session:{id:"lesson-0-c",taps:["y"],status:"ready"}
+    }))`);
+    await reload();
+    assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem('miris-game-v1')).completed"),["lesson-1-a"]);
     await evaluate("localStorage.clear()");
     await reload();
     await until(async () => (await state().catch(() => ({}))).quest === fixtures[0].quest.id, "first quest");
@@ -307,9 +342,17 @@ try {
       if (quest.stage === "D") {
         assert.ok(await evaluate("!document.querySelector('[data-cube] [data-watch-destination], [data-keys] .is-hint')"));
       }
+      if (quest.id === "spot-edge") {
+        const marked = await evaluate("[...document.querySelectorAll('[data-cube] [data-watch-focus]')].map(node=>node.dataset.sticker).sort()");
+        assert.deepEqual(marked,[...quest.targetStickers].sort(),"both faces of the single starter edge are marked");
+      }
       const starting = await evaluate("Number(document.querySelector('[data-subgoal-progress]').dataset.value)");
       const before = await audit(quest.id, quest.targetStickers ?? []);
-      await answer(quest, path, before);
+      await answer(quest, quest.id === "spot-edge" ? ["UF:F"] : path, before);
+      if (quest.id === "spot-edge") {
+        assert.equal(await evaluate("document.querySelector('[data-subgoal-progress]').dataset.value"),"1");
+        assert.match(await evaluate("document.querySelector('[data-message]').textContent"),/辺が1つ/);
+      }
       if (quest.stage === "D") {
         assert.ok(await evaluate("Number(document.querySelector('[data-subgoal-progress]').dataset.value)") >= starting + 2,quest.id);
       }
@@ -467,9 +510,11 @@ try {
     field.dispatchEvent(new Event(field.matches("select")?"change":"input",{bubbles:true}));
   })()`);
   await until(() => studio("Boolean(frame.contentDocument.querySelector('[data-game]'))"), "studio initial preview");
+  const trainingMission = fixtures.find(({quest})=>quest.id === "lesson-0-a").quest;
+  await setField("quest",trainingMission.id);
   await setField("prompt","F'をタップして回そう。");
   await until(() => evaluate("document.querySelector('[data-tutorial-copy]').dataset.valid === 'false'"),"work instruction flagged");
-  await setField("prompt",fixtures[0].quest.copy.prompt);
+  await setField("prompt",trainingMission.copy.prompt);
   await until(() => evaluate("document.querySelector('[data-tutorial-copy]').dataset.valid === 'true' && document.querySelector('[data-tutorial-curve]').dataset.valid === 'true'"),"difficulty and copy valid");
   const longerGuide = "見本の白い角を探そう。手前の角だけでなく、となりに並ぶエッジの色にも注目してね。白と横の二色が見本のようにそろえば、今回のゴールは完成だよ。";
   assert.ok([...longerGuide].length > 60);
@@ -477,7 +522,7 @@ try {
   await until(() => studio(`frame.contentDocument.querySelector('[data-prompt]').textContent===${JSON.stringify(longerGuide)}`),"longer guide rendered");
   assert.equal(await evaluate("document.querySelector('[data-ux]').dataset.valid"),"true");
   assert.equal(await evaluate("document.querySelector('[data-tutorial-copy]').dataset.valid"),"true");
-  await setField("prompt",fixtures[0].quest.copy.prompt);
+  await setField("prompt",trainingMission.copy.prompt);
   await setField("stage","B");
   await until(() => evaluate("document.querySelector('[data-tutorial-curve]').dataset.valid === 'false'"),"broken curve flagged");
   await setField("stage","A");

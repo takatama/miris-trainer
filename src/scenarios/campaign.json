@@ -3,68 +3,13 @@
   "chapters": [
     {
       "id": 0,
-      "title": "左右の4手",
-      "intro": "側面の色までそろった白い角を見てみよう。右と左の4手は、そろえたい角を下の入れ先へ運ぶために使います。",
+      "title": "ピースと左右の4手",
+      "intro": "辺と角を見分け、左右の4手を1セットずつ練習します。正面のセンターを基準に、ペア作りと角入れを試しましょう。",
       "quests": [
-        {
-          "id": "lesson-0-a",
-          "chapterId": 0,
-          "stage": "A",
-          "title": "白い角が入る瞬間",
-          "mechanic": "mission",
-          "setup": {
-            "history": {
-              "seed": 1,
-              "step": "three-slots",
-              "rule": "insert-corner-right",
-              "skipTaps": 1
-            }
-          },
-          "camera": {
-            "view": "front",
-            "peekViews": [
-              "back",
-              "bottom"
-            ],
-            "showWorkSlot": false,
-            "showFocus": true,
-            "destinationCueMode": "never"
-          },
-          "controls": [
-            "U",
-            "U'",
-            "IS",
-            "MIRIS"
-          ],
-          "macroMode": "unlocked",
-          "goal": {
-            "id": "pieces",
-            "params": {
-              "positions": [
-                "DFR"
-              ],
-              "work": "GO"
-            }
-          },
-          "goalPreview": {
-            "view": "front",
-            "label": "角の入れ先"
-          },
-          "guard": {
-            "id": "white-cross",
-            "reassuranceGauge": false
-          },
-          "copy": {
-            "prompt": "印のついた白い角は、いま上段にいるよ。見本のように、手前右下で横の2色もそろえよう。",
-            "tip": "白い面が手前を向く角には、入れ先が右か左かを見て4手を選べます。",
-            "success": "見本と同じ形になったよ！",
-            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
-          }
-        },
         {
           "id": "spot-edge",
           "chapterId": 0,
-          "title": "2色のピース",
+          "title": "2色の辺を1つ見つける",
           "mechanic": "spot",
           "setup": {
             "inverseMoves": [
@@ -78,7 +23,7 @@
               "bottom"
             ],
             "showWorkSlot": false,
-            "showFocus": false,
+            "showFocus": true,
             "destinationCueMode": "never"
           },
           "controls": [],
@@ -92,17 +37,18 @@
             "reassuranceGauge": false
           },
           "copy": {
-            "prompt": "上の黄色センターの手前で、色が2枚あるピースを見つけよう。",
-            "tip": "エッジはシールが2枚のピース。上面の手前を探そう。",
-            "success": "クリア！ 次のクエストに進もう。",
+            "prompt": "見本は、上の黄色と手前の青は、同じ辺（エッジ）の2面だよ。印の黄色か青を1枚タップすればクリア！",
+            "tip": "黄色と青のシールは、キューブの上と横に面をまたいで並ぶ、同じ1つのピースです。2枚のうち片方をタップすればクリアです。",
+            "success": "見つけたね！ 黄色と青の2枚で、辺が1つだよ。",
             "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
           },
           "targetStickers": [
-            "UF:U"
+            "UF:U",
+            "UF:F"
           ],
           "goalPreview": {
             "view": "front",
-            "label": "2色の辺",
+            "label": "見つけた辺",
             "stickers": [
               "UF:U",
               "UF:F"
@@ -116,6 +62,10 @@
           "mechanic": "combo",
           "setup": {
             "inverseMoves": [
+              "U",
+              "R",
+              "U'",
+              "R'",
               "x2"
             ]
           },
@@ -140,7 +90,7 @@
             "id": "combo",
             "params": {
               "macro": "IS",
-              "repeats": 6
+              "repeats": 1
             }
           },
           "guard": {
@@ -148,9 +98,9 @@
             "reassuranceGauge": false
           },
           "copy": {
-            "prompt": "白い角が右へ入るお手本を見よう。練習では光る4手を6セット続けると、出発点に戻るよ。",
-            "tip": "右の4手「U → R → U' → R'」。最後の1手まで押すと1セット。6セットで盤面が元に戻る。",
-            "success": "6セット達成！ 最初の盤面に戻ったよ。",
+            "prompt": "光る順に4手を1回だけ試そう。青いセンターを正面にして、印の白い角を右手前下へ入れる練習だよ。",
+            "tip": "「U → R → U' → R'」で右の4手。白いシールが手前を向いたこの角が、右手前下に収まります。",
+            "success": "右の4手を1セット完了。白い角が右手前下に入ったよ！",
             "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
           },
           "goalPreview": {
@@ -159,59 +109,16 @@
             "stickers": [
               "DFR:D",
               "DFR:F",
-              "DFR:R",
-              "F:F",
-              "R:R"
+              "DFR:R"
             ]
           },
           "demo": {
             "inverseMoves": [
-              "y",
+              "U",
               "R",
-              "U",
-              "R'",
               "U'",
-              "y'",
-              "L2",
-              "Dw",
-              "B2",
-              "R2",
-              "Dw",
-              "F2",
               "R'",
-              "R'",
-              "U2",
-              "F'",
-              "F'",
-              "B'",
-              "U'",
-              "B'",
-              "x2",
-              "D2",
-              "F'",
-              "L",
-              "B2",
-              "U'",
-              "L",
-              "R'",
-              "F'",
-              "U'",
-              "F",
-              "U",
-              "D2",
-              "R'",
-              "F'",
-              "B'",
-              "F'",
-              "B'",
-              "U",
-              "D2",
-              "F2",
-              "L2",
-              "B",
-              "L2",
-              "D2",
-              "R'"
+              "x2"
             ],
             "moves": [
               "U",
@@ -219,65 +126,13 @@
               "U'",
               "R'"
             ],
-            "text": "この4手で白い角が入れ先に収まります。側面の色までそろうところを見てみよう。"
-          }
-        },
-        {
-          "id": "lesson-0-b",
-          "chapterId": 0,
-          "stage": "B",
-          "title": "角と入れ先を合わせる",
-          "mechanic": "mission",
-          "setup": {
-            "history": {
-              "seed": 1,
-              "step": "three-slots",
-              "rule": "pair-left",
-              "skipTaps": 1
-            }
+            "text": "青いセンターが正面です。印の角が右手前下に入るところを見て、同じ盤面で1手ずつ試しましょう。"
           },
-          "camera": {
-            "view": "left",
-            "peekViews": [
-              "back",
-              "bottom"
-            ],
-            "showWorkSlot": false,
-            "showFocus": false,
-            "destinationCueMode": "never"
-          },
-          "controls": [
-            "U",
-            "U'",
-            "y",
-            "y'",
-            "IS",
-            "MIRIS"
-          ],
-          "macroMode": "unlocked",
-          "goal": {
-            "id": "pieces",
-            "params": {
-              "positions": [
-                "UF",
-                "ULF"
-              ],
-              "work": "GO"
-            }
-          },
-          "goalPreview": {
-            "view": "left",
-            "label": "角の入れ先"
-          },
-          "guard": {
-            "id": "white-cross",
-            "reassuranceGauge": false
-          },
-          "copy": {
-            "prompt": "白い角と横のエッジが、見本のように上段で隣り合う形を作ろう。",
-            "tip": "入れ先が左に見える向きに持ち替えると、左の4手で角とエッジが隣り合います。",
-            "success": "見本と同じ形になったよ！",
-            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          "guide": {
+            "text": "青いセンターが正面です。印の角が右手前下に入るところを見て、同じ盤面で1手ずつ試しましょう。",
+            "slots": [
+              "DFR"
+            ]
           }
         },
         {
@@ -287,11 +142,15 @@
           "mechanic": "combo",
           "setup": {
             "inverseMoves": [
+              "U'",
+              "L'",
+              "U",
+              "L",
               "x2"
             ]
           },
           "camera": {
-            "view": "front",
+            "view": "left",
             "peekViews": [
               "back",
               "bottom"
@@ -311,7 +170,7 @@
             "id": "combo",
             "params": {
               "macro": "MIRIS",
-              "repeats": 6
+              "repeats": 1
             }
           },
           "guard": {
@@ -319,9 +178,9 @@
             "reassuranceGauge": false
           },
           "copy": {
-            "prompt": "今度は白い角が左へ入る形を見よう。光る4手を順に6セット練習しよう。",
-            "tip": "左の4手「U' → L' → U → L」。最後の1手まで押すと1セット。6セットで盤面が元に戻る。",
-            "success": "6セット達成！ 最初の盤面に戻ったよ。",
+            "prompt": "光る順に4手を1回だけ試そう。青いセンターを正面にして、印の白い角を左手前下へ入れる練習だよ。",
+            "tip": "「U' → L' → U → L」で左の4手。白いシールが手前を向いたこの角が、左手前下に収まります。",
+            "success": "左の4手を1セット完了。白い角が左手前下に入ったよ！",
             "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
           },
           "goalPreview": {
@@ -329,94 +188,17 @@
             "label": "左の4手",
             "stickers": [
               "DLF:D",
-              "DLF:F",
               "DLF:L",
-              "F:F",
-              "L:L"
+              "DLF:F"
             ]
           },
           "demo": {
             "inverseMoves": [
-              "y'",
-              "R",
-              "U",
-              "R'",
               "U'",
-              "R",
-              "U",
-              "R'",
-              "U'",
-              "R",
-              "U",
-              "R'",
-              "U'",
-              "R",
-              "U",
-              "R'",
-              "U'",
-              "y'",
-              "U2",
-              "R",
-              "U",
-              "R'",
-              "U'",
-              "y",
               "L'",
-              "U'",
+              "U",
               "L",
-              "U",
-              "y'",
-              "U2",
-              "R",
-              "U",
-              "R'",
-              "U'",
-              "y",
-              "R",
-              "U",
-              "R'",
-              "U'",
-              "y'",
-              "L2",
-              "Dw",
-              "B2",
-              "R2",
-              "Dw",
-              "F2",
-              "R'",
-              "R'",
-              "U2",
-              "F'",
-              "F'",
-              "B'",
-              "U'",
-              "B'",
-              "x2",
-              "D2",
-              "F'",
-              "L",
-              "B2",
-              "U'",
-              "L",
-              "R'",
-              "F'",
-              "U'",
-              "F",
-              "U",
-              "D2",
-              "R'",
-              "F'",
-              "B'",
-              "F'",
-              "B'",
-              "U",
-              "D2",
-              "F2",
-              "L2",
-              "B",
-              "L2",
-              "D2",
-              "R'"
+              "x2"
             ],
             "moves": [
               "U'",
@@ -424,21 +206,272 @@
               "U",
               "L"
             ],
-            "text": "この4手で白い角が入れ先に収まります。側面の色までそろうところを見てみよう。"
+            "text": "青いセンターが正面です。印の角が左手前下に入るところを見て、同じ盤面で1手ずつ試しましょう。"
+          },
+          "guide": {
+            "text": "青いセンターが正面です。印の角が左手前下に入るところを見て、同じ盤面で1手ずつ試しましょう。",
+            "slots": [
+              "DLF"
+            ]
+          }
+        },
+        {
+          "id": "lesson-0-a",
+          "chapterId": 0,
+          "stage": "A",
+          "title": "右の4手をまとめて使う",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "U",
+              "R",
+              "U'",
+              "R'",
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": true,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "DFR"
+              ],
+              "moves": [
+                "U",
+                "R",
+                "U'",
+                "R'"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "入った角"
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "青いセンターが正面。練習した白い角を、同じように右手前下へ入れよう。",
+            "tip": "さっき練習した4手を「⚡右の4手」でまとめて使えます。青いセンターを正面にしたとき、入れ先は右手前下です。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          },
+          "guide": {
+            "text": "さっき練習した右の4手を、ここでは1つのボタンでまとめて使えます。青いセンターを正面にすると、白い角の入れ先は右手前下です。",
+            "slots": [
+              "DFR"
+            ]
+          }
+        },
+        {
+          "id": "lesson-0-b",
+          "chapterId": 0,
+          "stage": "B",
+          "title": "辺と白い角でペアを作る",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "L2",
+              "B2",
+              "R2",
+              "F2",
+              "Dw",
+              "L'",
+              "L'",
+              "R",
+              "U'",
+              "B'",
+              "U'",
+              "F'",
+              "B'",
+              "x2",
+              "U",
+              "F2",
+              "D",
+              "F2",
+              "U2",
+              "F2",
+              "B'",
+              "D2",
+              "L2",
+              "R'",
+              "B",
+              "F'",
+              "D",
+              "B",
+              "D'",
+              "L",
+              "U2",
+              "R'",
+              "D'",
+              "L'",
+              "R'",
+              "U2",
+              "F2",
+              "R'",
+              "F",
+              "y'"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "UF",
+                "UFR"
+              ],
+              "moves": [
+                "U'",
+                "U",
+                "R",
+                "U'",
+                "R'"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "ペアのピース"
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "青を正面にすると、白い角は右手前下にいるよ。横の色が同じ青・赤の辺と、上段で並ぶペアにしよう。",
+            "tip": "青・赤の辺の横の青を、上段だけで青いセンターの真上に合わせます。白い角が右手前下にあるので、右の4手を使うと2つが上段で並びます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          },
+          "guide": {
+            "text": "白いシールが下を向いた角と、白を除く2色（青・赤）が同じ辺がペアです。辺の横の青を正面の青いセンターに合わせます。角が右手前下にあるので、右の4手で2つが上段に並びます。",
+            "slots": [
+              "DFR"
+            ],
+            "underside": true
           }
         },
         {
           "id": "lesson-0-c",
           "chapterId": 0,
           "stage": "C",
-          "title": "左右の入れ先を見分ける",
+          "title": "左手前のペアを作る",
           "mechanic": "mission",
           "setup": {
-            "history": {
-              "seed": 1,
-              "step": "three-slots",
-              "rule": "pair-left"
-            }
+            "inverseMoves": [
+              "U",
+              "y'",
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "y",
+              "U'",
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "y",
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "y2",
+              "L'",
+              "U'",
+              "L",
+              "U",
+              "y'",
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "U",
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "L2",
+              "B2",
+              "R2",
+              "F2",
+              "Dw",
+              "L'",
+              "L'",
+              "R",
+              "U'",
+              "B'",
+              "U'",
+              "F'",
+              "B'",
+              "x2",
+              "U",
+              "F2",
+              "D",
+              "F2",
+              "U2",
+              "F2",
+              "B'",
+              "D2",
+              "L2",
+              "R'",
+              "B",
+              "F'",
+              "D",
+              "B",
+              "D'",
+              "L",
+              "U2",
+              "R'",
+              "D'",
+              "L'",
+              "R'",
+              "U2",
+              "F2",
+              "R'",
+              "F",
+              "y"
+            ]
           },
           "camera": {
             "view": "left",
@@ -453,8 +486,6 @@
           "controls": [
             "U",
             "U'",
-            "U2",
-            "y",
             "IS",
             "MIRIS"
           ],
@@ -466,29 +497,42 @@
                 "UF",
                 "ULF"
               ],
-              "work": "GO"
+              "moves": [
+                "U'",
+                "U'",
+                "L'",
+                "U",
+                "L"
+              ]
             }
           },
           "goalPreview": {
             "view": "left",
-            "label": "角の入れ先"
+            "label": "ペアのピース"
           },
           "guard": {
             "id": "white-cross",
             "reassuranceGauge": false
           },
           "copy": {
-            "prompt": "白い角と同じ横色を持つエッジを見つけよう。見本では、2つが上段でペアになっているよ。",
-            "tip": "上段でエッジの色を合わせ、ペアの入れ先が左に見える向きに持ち替えます。",
+            "prompt": "青を正面にすると、白い角は左手前下にいるよ。横の色が同じ青・オレンジの辺と、上段で並ぶペアにしよう。",
+            "tip": "青・オレンジの辺の横の青を、上段だけで青いセンターの真上に合わせます。白い角が左手前下にあるので、左の4手を使うと2つが上段で並びます。",
             "success": "見本と同じ形になったよ！",
             "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          },
+          "guide": {
+            "text": "白いシールが下を向いた角と、白を除く2色（青・オレンジ）が同じ辺がペアです。辺の横の青を正面の青いセンターに合わせます。角が左手前下にあるので、左の4手で2つが上段に並びます。",
+            "slots": [
+              "DLF"
+            ],
+            "underside": true
           }
         },
         {
           "id": "lesson-0-d",
           "chapterId": 0,
           "stage": "D",
-          "title": "角を2か所そろえる",
+          "title": "右と左に白い角を入れる",
           "mechanic": "mission",
           "setup": {
             "inverseMoves": [
@@ -496,21 +540,16 @@
               "R",
               "U'",
               "R'",
-              "y",
-              "U",
-              "R",
               "U'",
-              "R'",
-              "y",
-              "U",
-              "R",
               "U'",
-              "R'",
+              "L'",
+              "U",
+              "L",
               "x2"
             ]
           },
           "camera": {
-            "view": "bottomRight",
+            "view": "front",
             "peekViews": [
               "back",
               "bottom"
@@ -518,13 +557,11 @@
             "showWorkSlot": false,
             "showFocus": false,
             "destinationCueMode": "hint",
-            "destinationSticker": "DFR:D"
+            "destinationSticker": "DFR:F"
           },
           "controls": [
             "U",
             "U'",
-            "y",
-            "y'",
             "IS",
             "MIRIS"
           ],
@@ -537,37 +574,39 @@
                 "R",
                 "U'",
                 "R'",
-                "y",
-                "U",
-                "R",
                 "U'",
-                "R'",
-                "y",
-                "U",
-                "R",
                 "U'",
-                "R'"
+                "L'",
+                "U",
+                "L"
               ],
               "positions": [
                 "DFR",
-                "DRB",
-                "DBL"
+                "DLF"
               ]
             }
           },
           "goalPreview": {
-            "view": "bottomRight",
-            "label": "角の入れ先"
+            "view": "bottom",
+            "label": "入った角"
           },
           "guard": {
             "id": "white-cross",
             "reassuranceGauge": false
           },
           "copy": {
-            "prompt": "白い角をそろえて、見本の色に近づけよう。角と、その横に並ぶセンターの色が目印だよ。",
-            "tip": "上段にある角の横2色を見て、同じ組み合わせの入れ先を探しましょう。",
+            "prompt": "青を正面にして、白い角を右手前下と左手前下に1つずつ入れよう。角の横2色と、入れ先のセンターが目印だよ。",
+            "tip": "右の角を入れたら、左に入れる角に注目します。上段でその角を左手前の真上に合わせ、左の4手を使います。正面は最初から最後まで青です。",
             "success": "見本と同じ形になったよ！",
             "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          },
+          "guide": {
+            "text": "点線の入れ先は右手前下と左手前下にあります。正面はいつも青いセンターです。まず右の角がおさまるところを見て、残りの左の角も横2色を頼りに入れましょう。",
+            "slots": [
+              "DFR",
+              "DLF"
+            ],
+            "taps": 1
           }
         }
       ]
