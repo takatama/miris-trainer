@@ -7,7 +7,7 @@ import { setTimeout as poll } from "node:timers/promises";
 import { createServer } from "vite";
 import { Cube, inverse } from "../src/engine/cube.js";
 import { scramble } from "../src/engine/scramble.js";
-import { expand, hasIntroduction, prepare, promptLimit, shortest, verifyCampaign } from "../src/scenarios/model.js";
+import { expand, faceAt, facePairs, hasIntroduction, prepare, promptLimit, shortest, verifyCampaign } from "../src/scenarios/model.js";
 import { scenarioSave } from "../vite.config.js";
 
 const campaign = JSON.parse(await readFile(new URL("../src/scenarios/campaign.json", import.meta.url)));
@@ -153,6 +153,7 @@ try {
       const card=document.querySelector('[data-intro]');
       if (!card || card.closest('[hidden]')) return null;
       const board=card.querySelector('[data-demo-board]');
+      if (!board) return {phase:card.dataset.phase};
       const marks=type=>[...board.querySelectorAll('[data-piece-mark="'+type+'"]')].map(mark=>mark.dataset.markedSticker);
       const stickers=[...board.querySelectorAll('[data-sticker]')].map(node=>[node.dataset.sticker,node.dataset.color,node.getAttribute('d')]);
       return {phase:card.dataset.phase,svg:board?.querySelector('svg')?.innerHTML,
@@ -168,6 +169,13 @@ try {
       assert.equal(before,null,quest.id);
       return;
     }
+    if (quest.intro) {
+      assert.equal(before?.phase,"observe");
+      assert.ok(await evaluate("Boolean(document.querySelector('[data-intro] .mg-intro-goal svg'))"));
+      await tap("[data-start-intro]");
+      assert.equal(await info(),null);
+      return;
+    }
     assert.ok(before?.model && before.svg && before.disabled && before.onScreen,quest.id);
     assert.equal(before.phase,"source",quest.id);
     assert.ok(before.source.length,quest.id);
@@ -177,14 +185,14 @@ try {
       assert.equal(new Set(before.source.map(id => id.split(":")[0])).size,2,quest.id + " both pieces marked");
     }
     assert.deepEqual(before.destination,[],quest.id);
-    if (quest.id === "lesson-0-a") assert.ok(before.source.includes("UFR:U"),"the first marked corner shows its upper sticker");
+    if (quest.id === "slot-first") assert.ok(before.source.includes("UFR:U"),"the first marked corner shows its upper sticker");
     await advance(9,100);
     const landing = await info();
     assert.equal(landing.phase,"destination",quest.id);
     assert.ok(landing.destination.length,quest.id);
     assert.deepEqual(landing.source,[],quest.id);
     assert.deepEqual(landing.stickers,before.stickers,"the destination is marked before any turn");
-    if (quest.id === "lesson-0-a") assert.ok(landing.destination.every(id => id.startsWith("DFR:")));
+    if (quest.id === "slot-first") assert.ok(landing.destination.every(id => id.startsWith("DFR:")));
     await advance(11,100);
     const moving = await info();
     assert.equal(moving.phase,"moving",quest.id);
@@ -204,7 +212,7 @@ try {
     assert.notEqual(after.svg,before.svg,quest.id);
     assert.equal(after.disabled,false,quest.id);
     assert.deepEqual(after.destination,landing.destination,quest.id);
-    if (quest.id === "lesson-0-a") {
+    if (quest.id === "slot-first") {
       await tap("[data-replay-intro]");
       const replay = await info();
       assert.equal(replay.phase,"source");
@@ -222,6 +230,8 @@ try {
       return {x:x+width/2,y:y+height/2};
     })()`);
     const before = await visualCube();
+    const miniatures = () => evaluate("document.querySelector('[data-toolbar] [data-move-preview]').innerHTML");
+    const originalMiniature = await miniatures();
     await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
     for (const distance of [20,45,75]) {
       await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:point.x+distance,y:point.y-15}]});
@@ -231,6 +241,12 @@ try {
     assert.equal((await state()).view,"custom");
     assert.equal((await state()).board,initial.board,"touch drag leaves the actual board unchanged");
     assert.equal((await state()).status,initial.status,"a drag never answers a sticker question");
+    assert.equal(await miniatures(),originalMiniature,"peek keeps the move notation and its model anchored to the front");
+    await advance(2,100);
+    assert.notEqual(await visualCube(),before,"spring-back animates");
+    await advance(2,100);
+    assert.equal(await visualCube(),before,"released drag returns to the exact base in 250ms");
+    assert.equal((await state()).view,initial.view);
   }
 
   async function peekCube() {
@@ -255,7 +271,7 @@ try {
       const screen=n=>{const {x,y,width,height}=n.getBoundingClientRect();return [x,y,width,height]};
       const rect=n=>{const [x,y,w,h]=screen(n);return [x,y+scrollY,w,h]};
       const standard=innerHeight>=740;
-      const nodes=[...root.querySelectorAll('[data-dock] button:not([hidden])')];
+      const nodes=[...root.querySelectorAll('[data-dock] button')].filter(node=>!node.closest('[hidden]'));
       const keys=nodes.map(rect);
       const fits=([x,y,w,h])=>x>=-.1 && y>=-.1 && x+w<=innerWidth+.1 && y+h<=(standard?innerHeight:document.documentElement.scrollHeight)+.1;
       if(standard && document.documentElement.scrollHeight>innerHeight || document.documentElement.scrollWidth>innerWidth) issues.push('page scroll');
@@ -288,8 +304,11 @@ try {
           const [bx,by,bw,bh]=rect(button);
           const [mx,my,mw,mh]=rect(model);
           if(mw<40 || mh<40 || mx<bx-.1 || mx+mw>bx+bw+.1 || my<by-.1 || my+mh>by+bh+.1) issues.push('unreadable miniature '+key);
-          if(root.dataset.busy==='false' && cue?.dataset.cuePlacement==='surface') {
+          if(root.dataset.busy==='false' && root.dataset.view==='front' && !/^B/.test(key) && cue?.dataset.cuePlacement==='surface') {
             const main=root.querySelector('[data-cube] svg');
+            const centers=[...model.querySelectorAll('[data-sticker]')].filter(shape=>shape.dataset.sticker.length===3);
+            if(centers.some(center=>center.hasAttribute('data-dimmed') ||
+              center.dataset.color!==main.querySelector('[data-sticker='+JSON.stringify(center.dataset.sticker)+']')?.dataset.color)) issues.push('miniature center colors '+key);
             const markers=[...cue.querySelectorAll('[data-cue-sticker]')];
             if(markers.some(marker=>{
               const selector='[data-sticker='+JSON.stringify(marker.dataset.cueSticker)+']';
@@ -300,6 +319,8 @@ try {
           }
         }
       }
+      if(!miniatures.some(button=>button.dataset.move==="y") || !miniatures.some(button=>button.dataset.move==="y'")) issues.push('missing regrip');
+      if(Number(root.dataset.chapterId)<3 && miniatures.some(button=>['IS','MIRIS'].includes(button.dataset.move))) issues.push('premature macro');
       const mirrored=miniatures.find(button=>button.dataset.move==='MIRIS');
       const right=miniatures.find(button=>button.dataset.move==='IS');
       if(mirrored && right) {
@@ -323,8 +344,7 @@ try {
   async function answer(quest, path, before) {
     const anchor = () => evaluate("document.querySelector('[data-reference]').textContent");
     if (quest.guide) {
-      assert.match(await anchor(),/^青を正面/);
-      assert.ok(await evaluate("![...document.querySelectorAll('[data-move]')].some(button=>/^[xyz]/.test(button.dataset.move))"),quest.id);
+      assert.match(await anchor(),/^正面 青 · 基準 青/);
     }
     for (let index = 0; index < path.length; index++) {
       const token = path[index];
@@ -334,6 +354,7 @@ try {
       await tap(selector);
       if (beforeMiris) {
         const regrip = () => evaluate("document.querySelector('[data-cube]').dataset.mirisRegrip");
+        await advance(1,0);
         assert.equal(await regrip(),"enter");
         await advance(6,100);
         assert.equal(await regrip(),"turn");
@@ -353,10 +374,10 @@ try {
         assert.equal(settled.view,quest.camera.view);
         assert.equal(settled.moves,String(Number(beforeMiris.moves)+1));
       }
-      if (quest.id === "lesson-0-d") {
-        assert.equal(await anchor(),index === path.length-1 ? "青を正面" : "青を正面 · 左手前下");
+      if (quest.id === "slot-corners") {
+        assert.equal(await anchor(),index === path.length-1 ? "正面 青 · 基準 青" : "正面 青 · 基準 青 · 左手前下");
       }
-      if (quest.id === "lesson-0-b" && index === 0) {
+      if (quest.id === "slot-pair-right" && index === 0) {
         const current = (await state()).board;
         await tap("[data-tip]");
         await tap("[data-review-guide]");
@@ -386,6 +407,8 @@ try {
       await introduction(quest);
       if (quest.stage === "D") {
         assert.ok(await evaluate("!document.querySelector('[data-cube] [data-watch-destination], [data-keys] .is-hint')"));
+        assert.equal(await evaluate("document.querySelector('[data-extra-faces]').getAttribute('aria-pressed')"),"true");
+        assert.ok(await evaluate(`${JSON.stringify(facePairs)}.every(token=>[...document.querySelectorAll('[data-keys] [data-move]')].some(button=>button.dataset.move===token))`));
       }
       if (quest.id === "spot-edge") {
         const marked = await evaluate("[...document.querySelectorAll('[data-cube] [data-watch-focus]')].map(node=>node.dataset.sticker).sort()");
@@ -410,6 +433,43 @@ try {
     }
     await reload();
     await until(async () => (await state().catch(() => ({}))).status === "complete", "restored campaign completion");
+    await tap("[data-menu]");
+    await tap(select("menu-chapter",1));
+    await tap(select("quest-link","lesson-1-a"));
+    const alternateFixture = fixtures.find(({quest}) => quest.id === "lesson-1-a");
+    await introduction(alternateFixture.quest);
+    const startingBoard = prepare(alternateFixture.quest,Number((await state()).colorOffset)).cube;
+    assert.equal(await evaluate("document.querySelector('[data-extra-faces]').getAttribute('aria-pressed')"),"false");
+    assert.ok(!await evaluate("Boolean(document.querySelector('[data-move=L]'))"));
+    await tap("[data-extra-faces]");
+    const expanded = await audit("expanded daisy dock");
+    const back = await evaluate(`(() => {
+      const button=document.querySelector('[data-move="B"]');
+      return Boolean(button.title && button.querySelector('[data-sticker="B:B"]'));
+    })()`);
+    assert.ok(back,"the rear turn has a rear-facing miniature and guidance");
+    await tap("[data-peek]");
+    await advance(2,100);
+    await tap(select("move","y'"));
+    await advance(2,100);
+    assert.equal((await state()).board,startingBoard.key,"the physical regrip starts after the camera springs back");
+    await advance();
+    assert.equal((await state()).board,startingBoard.turn("y'").key);
+    assert.equal((await state()).view,"front");
+    await audit("regrip updates every miniature",[],expanded);
+    await tap(select("move","y'"));
+    await advance();
+    const turned = startingBoard.apply(["y'","y'"]);
+    assert.equal((await state()).board,turned.key);
+    assert.equal(await evaluate("document.querySelector('[data-extra-faces]').getAttribute('aria-pressed')"),"true");
+    await reload();
+    assert.equal((await state()).board,turned.key);
+    assert.equal(await evaluate("document.querySelector('[data-extra-faces]').getAttribute('aria-pressed')"),"true");
+    const side = faceAt(startingBoard,turned,alternateFixture.path[0]);
+    assert.equal(side,"L");
+    await tap(select("move",side));
+    await advance();
+    assert.equal((await state()).status,"complete","the extra left turn completes the daisy in a new grip");
     console.log(`Optimal Tap Bot  ${width}×${height}  ${fixtures.length} quests`);
 
     let guardChecks = 0, fastChecks = 0, peekChecks = 0, hintChecks = 0, ongoingRestoreChecks = 0, turningFeedback = 0;
@@ -492,8 +552,8 @@ try {
             hintChecks++;
           }
         }
-        if (quest.id === "lesson-0-a") await dragCube();
-        if (path.length > 1) {
+        if (quest.id === "warmup-turn") await dragCube();
+        if (path.length > 1 && path[0] !== "MIRIS") {
           await peekCube();
           assert.notEqual((await state()).view, quest.camera.view);
           await tap(select("move", path[0]), 4);
@@ -555,7 +615,8 @@ try {
     field.dispatchEvent(new Event(field.matches("select")?"change":"input",{bubbles:true}));
   })()`);
   await until(() => studio("Boolean(frame.contentDocument.querySelector('[data-game]'))"), "studio initial preview");
-  const trainingMission = fixtures.find(({quest})=>quest.id === "lesson-0-a").quest;
+  const trainingMission = fixtures.find(({quest})=>quest.id === "lesson-1-a").quest;
+  await setField("chapter","1");
   await setField("quest",trainingMission.id);
   await setField("prompt","F'をタップして回そう。");
   await until(() => evaluate("document.querySelector('[data-tutorial-copy]').dataset.valid === 'false'"),"work instruction flagged");
@@ -572,6 +633,7 @@ try {
   await until(() => evaluate("document.querySelector('[data-tutorial-curve]').dataset.valid === 'false'"),"broken curve flagged");
   await setField("stage","A");
   await until(() => evaluate("document.querySelector('[data-tutorial-curve]').dataset.valid === 'true'"),"difficulty restored");
+  await setField("chapter","0");
   await setField("quest",studioFixture.quest.id);
   await until(() => studio("frame.contentDocument.querySelector('[data-game]')?.dataset.quest === " + JSON.stringify(studioFixture.quest.id)), "studio spot preview");
   for (const [width,height] of [...sizes].reverse()) {

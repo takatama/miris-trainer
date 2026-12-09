@@ -1,4 +1,4 @@
-import { Cube, CORNERS, EDGES, FACES, IS, MIRIS, inverse, stickerGeometry } from "../engine/cube.js";
+import { Cube, CORNERS, EDGES, FACES, IS, MIRIS, inverse, pieceKey, stickerGeometry } from "../engine/cube.js";
 import { STEPS, U_EDGES, workSlots } from "../engine/conditions.js";
 import { solve } from "../engine/solver.js";
 import { scramble } from "../engine/scramble.js";
@@ -9,13 +9,17 @@ export const faces = [...FACES, "Dw", "Uw", "x", "y", "z"];
 export const turns = faces.flatMap(face => [face, face + "'", face + "2"]);
 export const macros = { IS, MIRIS };
 export const actions = [...turns, ...Object.keys(macros)];
-export const goalIds = ["sticker", "choice", "combo", "state", "pieces", ...STEPS.map(step => step.id)];
+export const goalIds = ["sticker", "choice", "combo", "state", "pieces", "front-center", ...STEPS.map(step => step.id)];
 export const guardIds = ["none", "petals", "white-cross", "three-slots"];
 export const expand = token => Object.hasOwn(macros, token) ? macros[token] : [token];
 export const moveTokens = action => action.operations.map(move => move.token);
+export const regrips = ["y'", "y"];
+export const facePairs = FACES.flatMap(face => [face, face + "'"]);
+export const faceOf = token => token.replace(/['2]$/, "");
 export const stickerIds = stickerGeometry.map(({position, face}) => `${position}:${face}`);
 export const lessonSteps = ["A", "B", "C", "D"];
 export const goalPositions = [...FACES, ...EDGES, ...CORNERS];
+const positionByKey = new Map(goalPositions.map(pos => [pieceKey(pos),pos]));
 export const promptLimit = 125;
 const notationInPrompt = /(?<![A-Za-z0-9])(?:[URFDLB]w?|[xyz])(?:2|['’′])?(?![A-Za-z0-9])|[URFDLB](?:w|2|['’′])|(?<![A-Za-z])(?:IS|MirIS)(?![A-Za-z])/u;
 const actionInPrompt = /ボタン.{0,12}(押|タップ|選)|(?:タップ|クリック)(?:して|で|しよう)|(?:回|まわ)(?:して|そう|します|すと|すだけ|す順|せば)|(?:右|左)の[4４四]手|(?:半回転|時計回り|反時計回り)|[0-9０-９]+\s*度|(?:持ち替|ひっくり返)(?:え|す|して)|逆回転|(?:上段|中段|下段|面|全体)(?:だけ)?を.{0,10}(?:動か|ひね|スライド)/u;
@@ -27,7 +31,11 @@ export function promptIssue(text, mechanic) {
   return "";
 }
 
-export const hasIntroduction = quest => quest.stage === "A" || Boolean(quest.demo || quest.guide);
+export const hasIntroduction = quest => quest.stage === "A" || Boolean(quest.demo || quest.guide || quest.intro);
+
+export function playableControls(quest) {
+  return [...new Set([...quest.controls, ...regrips, ...(quest.mechanic === "mission" ? facePairs : [])])];
+}
 
 export const textFields = ["prompt", "tip", "success", "guardTriggered"];
 const historyCache = new Map();
@@ -56,6 +64,17 @@ export function solverHistory(source) {
 }
 
 const yTurns = ["", "y", "y2", "y'"];
+
+// Translate lesson coordinates by the colors of their centers when the
+// learner picks up the cube. Face turns still use the live spatial axes.
+export function faceAt(from, to, face) {
+  return FACES.find(side => to.center(side) === from.center(face));
+}
+
+export function positionAt(from, to, position) {
+  const key = pieceKey([...position].map(face => faceAt(from,to,face)).join(""));
+  return positionByKey.get(key);
+}
 
 function turnInView(token, grip) {
   const base = token.replace(/['2]$/, "");
@@ -120,9 +139,22 @@ export function prepare(quest, colorOffset = 0) {
   const target = demo ? demo.apply(quest.demo.moves) : quest.mechanic === "choice" ?
     cube.apply(quest.choices?.find(card => card.correct)?.moves ?? []) : cube.apply(params.moves ?? plan);
   const targetPositions = params.positions ?? [];
-  const matches = (state, position) => [...position].every(face => state.sticker(position, face) === target.sticker(position, face));
+  const targetFrames = new Map();
+  const matches = (state, position) => {
+    const centers = state.key.slice(0,6);
+    if (!targetFrames.has(centers)) {
+      targetFrames.set(centers,new Map(targetPositions.map(pos => {
+        const current = positionAt(target,state,pos);
+        return [pos,[current,[...pos].map(face => [faceAt(target,state,face),target.sticker(pos,face)])]];
+      })));
+    }
+    const [current, stickers] = targetFrames.get(centers).get(position);
+    return stickers.every(([face,color]) => state.sticker(current,face) === color);
+  };
+  const targetGrips = quest.goal.id === "state" ? yTurns.map(turn => turn ? target.turn(turn) : target) : [];
   const work = params.work ?? setup.work;
-  const goal = quest.goal.id === "state" ? state => state.key === target.key :
+  const goal = quest.goal.id === "state" ? state => targetGrips.some(grip => grip.key === state.key) :
+    quest.goal.id === "front-center" ? state => state.center("F") === target.center("F") :
     quest.goal.id === "pieces" ? state => targetPositions.every(position => matches(state, position)) :
     STEPS.find(step => step.id === quest.goal.id)?.end ?? (() => false);
   const keeps = goalState => goal(goalState, work);
@@ -154,6 +186,7 @@ export function prepare(quest, colorOffset = 0) {
   const targetSlots = workSlots(target).filter(slot => slot.id !== work);
   const orderedCorners = [...CORNERS].sort((a,b) => Number(target.isSolved(b)) - Number(target.isSolved(a)));
   const progressByGoal = {
+    "front-center": [["F"], state => state.center("F") === target.center("F")],
     daisy: [yellowEdges, (state,pos) => state.sticker(pos, yellow) === "W" && state.center(yellow) === "Y", yellow],
     "white-cross": [whiteEdges, (state,pos) => state.isSolved(pos) && state.center(white) === "W", white],
     "three-slots": [targetSlots.map(slot => slot.edge), (state,pos) => {
@@ -161,7 +194,7 @@ export function prepare(quest, colorOffset = 0) {
       return workSlots(state).some(slot => slot.id === id && slot.solved);
     }],
     "yellow-cross": [yellowEdges, (state,pos) => state.sticker(pos, yellow) === "Y" && state.center(yellow) === "Y", yellow],
-    "yellow-alignment": [yellowEdges, (state,pos) => state.isSolved(pos)],
+    "yellow-alignment": [yellowEdges, (state,pos) => state.isSolved(positionAt(target,state,pos))],
     "three-more-corners": [orderedCorners.slice(0,6), (state,pos) => state.isSolved(pos)],
     "final-corners": [CORNERS, (state,pos) => state.isSolved(pos)],
   };
@@ -177,7 +210,7 @@ export function prepare(quest, colorOffset = 0) {
       Math.min(total,CORNERS.filter(pos => state.isSolved(pos)).length) : total-missing.length;
     return {value,total,missing};
   }
-  return { ...setup, work, target, keeps, damage, progress, previewStickers, demo, allowed: state => damage(state).length === 0 };
+  return { ...setup, work, target, targetGrips, keeps, damage, progress, previewStickers, demo, allowed: state => damage(state).length === 0 };
 }
 
 function petals(cube) {
@@ -186,17 +219,17 @@ function petals(cube) {
 
 // Each edge in the search graph is one permitted tap. An unlocked macro is
 // one edge, with protection evaluated on its settled board.
-export function shortest(quest, board = prepare(quest), initial = board.cube, limit = 8) {
+export function shortest(quest, board = prepare(quest), initial = board.cube, limit = 8, controls = quest.controls, maxStates = Infinity) {
   if (board.keeps(initial)) return [];
-  const edges = quest.controls.map(token => {
+  const edges = controls.map(token => {
     const moves = expand(token);
     return {token, moves, reverse:inverse(moves)};
   });
   const forward = new Map([[initial.key,[]]]);
   let layer = [initial];
   const exact = quest.goal.id === "state";
-  const backward = new Map([[board.target.key,[]]]);
-  let backLayer = [board.target];
+  let backLayer = board.targetGrips;
+  const backward = new Map(backLayer.map(grip => [grip.key,[]]));
   for (let depth = 0; depth < limit && layer.length && (!exact || backLayer.length); depth++) {
     const reverse = exact && depth % 2 === 1;
     const inputs = reverse ? backLayer : layer;
@@ -214,6 +247,7 @@ export function shortest(quest, board = prepare(quest), initial = board.cube, li
           return reverse ? [...other,...route] : [...route,...other];
         }
         if (!exact && board.keeps(state)) return route;
+        if (forward.size + backward.size >= maxStates) return null;
         seen.set(state.key,route);
         next.push(state);
       }
@@ -265,6 +299,7 @@ export function verifyQuest(quest, colorOffset = 0) {
     new Set(params.positions).size === params.positions.length, "対象ピースの指定が不正です");
   if (quest.goal.id === "pieces") require(params.positions?.length, "ゴールにするピースを指定してください");
   require(quest.stage === undefined || lessonSteps.includes(quest.stage) && quest.mechanic === "mission", "段階指定が不正です");
+  require(quest.intro === undefined || quest.mechanic === "spot" && isText(quest.intro), "観察ガイドの設定が不正です");
   const preview = quest.goalPreview;
   require(isObject(preview) && views.includes(preview.view) && isText(preview.label) &&
     (preview.stickers === undefined || included(preview.stickers, stickerIds) && preview.stickers.length &&
@@ -321,6 +356,7 @@ export function verifyQuest(quest, colorOffset = 0) {
     quest.controls.includes("IS") && quest.controls.includes("MIRIS"), "逆向きの操作か、左右のコンボを用意してください");
   require(board.allowed(board.cube), "開始時に保護条件が破れています");
   require(!board.keeps(board.cube), "初期盤面でクリア条件を満たしています");
+  if (quest.goal.id === "front-center") require(quest.goal.params.moves?.every(token => regrips.includes(token)), "正面のセンターを持ち替えで指定してください");
   const plan = quest.macroMode === "unlocked" ? compress(params.moves ?? board.plan) : (params.moves ?? board.plan);
   const path = shortest(quest, board, board.cube, plan.length ? Math.min(8, plan.length) : 8);
   require(path, "許可ボタンと保護条件で到達できる手順が見つかりません");
@@ -328,29 +364,40 @@ export function verifyQuest(quest, colorOffset = 0) {
 }
 
 export function verifyLesson(chapter, results = chapter.quests.map(quest => ({quest,...verifyQuest(quest)}))) {
-  const steps = results.filter(({quest}) => quest.mechanic === "mission");
-  const initial = chapter.id === 0 ? results[3]?.quest : steps[0]?.quest;
-  if (!isText(chapter.intro) || initial?.stage !== "A" ||
-    steps.map(({quest}) => quest.stage).join("") !== "ABCD") {
-    throw new Error("冒頭のゴール紹介と、ミッション A → B → C → D を用意してください");
+  const steps = results.filter(({quest}) => quest.stage);
+  if (!isText(chapter.intro)) throw new Error("章のゴール紹介を用意してください");
+  if (chapter.id <= 2 && results.some(({quest}) => quest.mechanic === "combo" || quest.macroMode !== "locked" ||
+    quest.controls.some(token => Object.hasOwn(macros,token)) ||
+    quest.choices?.some(card => compress(card.moves).some(token => Object.hasOwn(macros,token))))) {
+    throw new Error("左右の4手は白十字の後、3章から導入してください");
   }
   if (chapter.id === 0) {
-    const [spot,right,left] = results;
-    const targets = spot?.quest.targetStickers ?? [];
+    const [center,edge,corner,turn,grip] = results;
+    const types = [center,edge,corner].every((result,index) => result?.quest.mechanic === "spot" &&
+      result.quest.targetStickers.length === index+1 &&
+      result.quest.targetStickers.every(id => id.split(":")[0] === result.quest.targetStickers[0].split(":")[0] &&
+        id.split(":")[0].length === index+1));
+    if (!types || !center.quest.intro || turn?.path.length !== 1 || !facePairs.includes(turn.path[0]) ||
+        grip?.quest.goal.id !== "front-center" || !regrips.includes(grip.path[0])) {
+      throw new Error("0章はセンター・辺・角、1面の回転、持ち替えの順にしてください");
+    }
+    return [turn.path.length,grip.path.length];
+  }
+  if (steps.map(({quest}) => quest.stage).join("") !== "ABCD") {
+    throw new Error("ゴール紹介と、ミッション A → B → C → D を用意してください");
+  }
+  if (chapter.id === 3) {
+    const [right,left,insert,pairRight,pairLeft,finish] = results;
     const practice = [right,left].every((result,index) => result?.quest.mechanic === "combo" &&
       result.quest.goal.params.macro === ["IS","MIRIS"][index] && result.path.length === 4 &&
       result.board.cube.key === result.board.demo.key &&
       result.board.cube.apply(result.path).key === result.board.target.key);
-    if (spot?.quest.mechanic !== "spot" || targets.length !== 2 ||
-      targets.some(id => id.split(":")[0] !== targets[0].split(":")[0]) || !practice) {
-      throw new Error("0章では同じ辺の1枚を選ぶ練習、右と左の4手の練習の順に始めてください");
-    }
-    const guided = [right,left,...steps].every(({quest,board,path}) => quest.guide &&
-      board.cube.center("F") === "B" && [...quest.controls,...path].every(token => !/^[xyz]/.test(token)) &&
-      (!quest.guide.taps || path.length >= quest.guide.taps));
-    if (!guided) throw new Error("0章では青い正面と作業場所を示し、持ち替えずに解けるガイドを用意してください");
-    for (const [stage,hand,slot] of [[1,"IS","DFR"],[2,"MIRIS","DLF"]]) {
-      const {quest,board,path} = steps[stage];
+    const guided = [right,left,insert,pairRight,pairLeft,finish].every(result => result?.quest.guide &&
+      result.board.cube.center("F") === "B" && result.board.cube.apply(result.path.flatMap(expand)).center("F") === "B" &&
+      (!result.quest.guide.taps || result.path.length >= result.quest.guide.taps));
+    if (!practice || !guided) throw new Error("3章は左右の4手を練習し、正面のセンターと作業場所を示して始めてください");
+    for (const [result,hand,slot] of [[pairRight,"IS","DFR"],[pairLeft,"MIRIS","DLF"]]) {
+      const {quest,board,path} = result;
       const edge = board.target.piece("UF");
       const start = board.cube.locate(edge);
       const aligned = board.cube.apply(expand(path[0]));
@@ -359,7 +406,7 @@ export function verifyLesson(chapter, results = chapter.quests.map(quest => ({qu
         path[1] !== hand || !start?.includes("U") || corner.replace("W","") !== edge ||
         board.cube.sticker(slot,"D") !== "W" || aligned.locate(edge) !== "UF" ||
         aligned.sticker("UF","F") !== aligned.center("F")) {
-        throw new Error("0章のペア作りは、下向きの白い角と横2色が同じ辺を正面で合わせる例にしてください");
+        throw new Error("3章のペア作りは、下向きの白い角と横2色が同じ辺を正面で合わせる例にしてください");
       }
     }
   }
@@ -373,7 +420,7 @@ export function verifyLesson(chapter, results = chapter.quests.map(quest => ({qu
   const {quest,board,path} = steps[3];
   const start = board.progress(board.cube);
   const end = board.progress(board.cube.apply(path.flatMap(expand)));
-  const expectedGoal = chapter.id === 0 ? "pieces" : STEPS[chapter.id - 1]?.id ?? quest.goal.id;
+  const expectedGoal = STEPS[chapter.id - 1]?.id ?? quest.goal.id;
   if (quest.goal.id !== expectedGoal || end.value - start.value < 2 ||
       quest.camera.destinationCueMode !== "hint" || !quest.camera.destinationSticker || quest.camera.showFocus) {
     throw new Error("段階Dでは章のゴールまで複数のピースをそろえ、行き先はヒント時だけ表示してください");

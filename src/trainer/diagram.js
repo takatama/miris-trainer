@@ -269,7 +269,7 @@ export function cubeSvg(cube, {
       const highlighted = focused || chosen.has(pieceKey(pos));
       const outlined = reserved && !fixedWork;
       const color = cube.sticker(pos, face);
-      const dimmed = dim && !active && !highlighted && !reserved;
+      const dimmed = dim && !active && !highlighted && !reserved && !(miniature && pos.length === 1);
       const fill = dimmed ? "#8d9594" : tone(palette[color], shades[face]);
       const stickerCenter = add(center, scale(normal, .015));
       if (focused && destination) focusCenters.push(screenPoint(rotate(stickerCenter)));

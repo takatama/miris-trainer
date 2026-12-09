@@ -76,7 +76,7 @@ body:has(.mg) > .skip-link, body:has(.studio) > .skip-link { display: none; }
 .mg-view { align-self:start; display:flex; justify-content:center; gap:8px; }
 .mg-view button { min-height: 48px; font-size:12px; font-weight:750; border-color:#adc7b6; box-shadow:0 2px 7px #20513a12; }
 .mg-view button[aria-pressed="true"] { color:white; background:var(--mg-green); }
-.mg-dock { padding: 5px 12px 10px; display:grid; grid-template-rows:37px 1fr 48px; gap: 8px; min-width:0; }
+.mg-dock { padding: 5px 12px 10px; display:grid; gap: 8px; min-width:0; }
 .mg-status { display:grid; align-content:center; justify-items:center; gap:2px; text-align:center; padding:0 5px; }
 .mg-message { font-size:12px; font-weight:750; overflow-wrap:anywhere; color:#315c4e; }
 .mg-guard .mg-message { color:#9d3025; }
@@ -89,7 +89,6 @@ body:has(.mg) > .skip-link, body:has(.studio) > .skip-link { display: none; }
 .mg-keys[data-count="2"] { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .mg-keys[data-count="4"] { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .mg-keys button { display:grid; place-content:center; line-height:1.1; font-weight:780; font-size:11px; padding-inline:4px; }
-.mg-keys.mg-macro-pair[data-count="5"] [data-move="IS"] { grid-column:3; }
 .mg-keys button[data-move] {
   display:flex; align-items:center; justify-content:center; gap:3px; text-align:left;
 }
@@ -136,7 +135,7 @@ body:has(.mg) > .skip-link, body:has(.studio) > .skip-link { display: none; }
 }
 .mg-cube .guard-damage { stroke:#b22031; stroke-width:4px; paint-order:fill; }
 
-.mg { height:auto; min-height:100dvh; grid-template-rows:auto minmax(185px,1fr) 216px; }
+.mg { height:auto; min-height:100dvh; grid-template-rows:auto minmax(160px,1fr) auto; }
 .mg-header { padding-bottom:7px; grid-template-rows:36px 4px auto 31px; row-gap:5px; }
 .mg-goal-header { display:grid; grid-template-columns:minmax(0,1fr) 92px; gap:10px; align-items:center; }
 .mg-goal-copy { align-self:center; padding-block:3px; }
@@ -152,7 +151,7 @@ body:has(.mg) > .skip-link, body:has(.studio) > .skip-link { display: none; }
   background:#d7ead9; border-radius:7px; padding:3px 4px; text-align:center;
   font-size:9px; line-height:1; font-weight:850; font-variant-numeric:tabular-nums; white-space:nowrap;
 }
-.mg-status { grid-row:1; }
+.mg-status { grid-row:1; height:33px; }
 .mg-message { font-size:11px; }
 .mg-panel:has(.mg-intro) { position:fixed; align-items:center; padding:12px; z-index:4; }
 .mg-panel .mg-intro { width:min(100%,462px); max-height:calc(100dvh - 24px); padding:16px; text-align:center; border-radius:20px; }
@@ -169,7 +168,7 @@ body:has(.mg) > .skip-link, body:has(.studio) > .skip-link { display: none; }
 .mg .mg-intro [data-start-intro] { width:100%; background:var(--mg-green); color:white; font-weight:850; font-size:14px; }
 .mg .mg-intro button:disabled { opacity:.48; cursor:default; }
 @media (min-height:740px) {
-  .mg { grid-template-rows:auto minmax(230px,1fr) 225px; }
+  .mg { grid-template-rows:auto minmax(190px,1fr) auto; }
   .mg-header { grid-template-rows:36px 4px auto 34px; }
   .mg-goal-header { grid-template-columns:minmax(0,1fr) 108px; gap:12px; }
   .mg-goal-preview svg { width:86px; height:70px; }
@@ -202,3 +201,25 @@ body:has(.mg) > .skip-link, body:has(.studio) > .skip-link { display: none; }
 .mg-intro-figures.is-pair svg {
   width:100%; height:clamp(100px,19dvh,150px);
 }
+.mg-keys.mg-face-keys, .mg-keys.mg-special {
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  grid-auto-rows:56px;
+}
+.mg-keys.mg-toolbar {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-rows:57px;
+}
+.mg-keys.mg-toolbar:has([data-extra-faces]) {
+  grid-template-columns:repeat(5,minmax(0,1fr));
+}
+.mg-toolbar [data-extra-faces] { grid-column:-2; overflow-wrap:anywhere; }
+.mg-toolbar [data-extra-faces][aria-pressed="true"] { background:var(--mg-lite); border-color:#82a794; }
+.mg-keys:is(.mg-face-keys,.mg-special,.mg-toolbar) button[data-move] {
+  display:grid; grid-template-rows:40px auto; justify-items:center; align-content:center; gap:0; text-align:center;
+}
+.mg-keys:is(.mg-face-keys,.mg-special,.mg-toolbar) .mg-move-preview svg { width:40px; height:40px; }
+.mg-keys:is(.mg-face-keys,.mg-special,.mg-toolbar) .mg-key-copy {
+  display:flex; align-items:center; gap:2px; white-space:nowrap;
+}
+.mg-keys:is(.mg-face-keys,.mg-special,.mg-toolbar) .mg-key-copy b { font-size:11px; }
+.mg-keys:is(.mg-face-keys,.mg-special,.mg-toolbar) .mg-key-copy span { font-size:8px; }

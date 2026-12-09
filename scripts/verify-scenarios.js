@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { verifyCampaign, verifyLesson, promptIssue, promptLimit, textFields } from "../src/scenarios/model.js";
+import { expand, regrips, verifyCampaign, verifyLesson, promptIssue, promptLimit, textFields } from "../src/scenarios/model.js";
+import { whiteCrossDone } from "../src/engine/conditions.js";
 import { ruby } from "../src/trainer/reading.js";
 
 const campaign = JSON.parse(await readFile(new URL("../src/scenarios/campaign.json", import.meta.url)));
@@ -26,9 +27,19 @@ assert.equal(promptIssue("U、Rの順にタップして練習。","combo"),"");
 assert.ok(promptIssue("あ".repeat(promptLimit+1),"combo"));
 const results = verifyCampaign(campaign);
 for (const chapter of campaign.chapters) {
-  console.log(`Chapter ${chapter.id}  A → D  ${verifyLesson(chapter,results.filter(item => item.quest.chapterId === chapter.id)).join(" → ")} taps`);
+  console.log(`Chapter ${chapter.id}  ${chapter.id === 0 ? "turn & regrip" : "A → D"}  ${verifyLesson(chapter,results.filter(item => item.quest.chapterId === chapter.id)).join(" → ")} taps`);
 }
-for (const {quest, path} of results) {
+for (const {quest, path, board} of results) {
+  for (const grip of regrips) {
+    assert.deepEqual(board.damage(board.cube.turn(grip)),[],quest.id + " preserves protected pieces on regrip");
+    if (quest.mechanic === "mission" && quest.goal.id !== "front-center") {
+      const finished = board.cube.apply(path.flatMap(expand));
+      assert.equal(board.keeps(finished.turn(grip)),true,quest.id + " keeps a completed goal on regrip");
+    }
+  }
+  if (quest.mechanic === "combo" && quest.chapterId === 3) {
+    assert.ok(whiteCrossDone(board.cube) && whiteCrossDone(board.target),quest.id + " starts and ends with the white cross");
+  }
   for (const copy of [quest.title, ...textFields.map(field => quest.copy[field]), ...(quest.choices ?? []).map(choice => choice.label)]) {
     for (const [, , kana] of spans(copy)) assert.match(kana, /^[ぁ-ゖー]+$/u, quest.id);
   }

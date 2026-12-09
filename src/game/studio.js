@@ -17,7 +17,9 @@ const check = (name,label,checked = false) => `<label class="ms-check"><input ty
 const field = (label, markup) => `<label class="ms-field"><span>${label}</span>${markup}</label>`;
 const block = (title, markup) => `<details><summary>${title}</summary><div class="ms-fields">${markup}</div></details>`;
 const copyLabels = {prompt:"ゴールの説明",tip:"コツ",success:"クリア文言",guardTriggered:"ガード発動文言"};
+const examples = initialCampaign.chapters.flatMap(chapter => chapter.quests).filter(quest => quest.mechanic === "combo");
 const goalLabels = {sticker:"正解ステッカー",choice:"正解カード",combo:"コンボ完了",state:"指定した状態",pieces:"指定したピース",daisy:"デイジー",
+  "front-center":"指定した色を正面に",
   "white-cross":"白十字","three-slots":"3スロット","yellow-cross":"黄色十字","yellow-alignment":"黄色十字の側面一致",
   "three-more-corners":"エッジと6コーナー","final-corners":"全面完成"};
 const guardLabels = {none:"なし",petals:"花びら","white-cross":"白十字","three-slots":"白十字と3スロット"};
@@ -115,6 +117,7 @@ export function mountStudio(root) {
       <p id="ms-prompt-warning" data-prompt-warning hidden></p>
       <div class="ms-ruby"><span>ルビ表示</span><p data-ruby></p></div>
       ${field("メカニクス",select("mechanic",mechanics,quest.mechanic))}
+      ${quest.mechanic === "spot" ? block("観察ガイド",field("最初に表示する説明",`<textarea name="spot-intro" rows="3">${escape(quest.intro)}</textarea>`)) : ""}
       ${quest.mechanic === "mission" ? field("スモールステップ",select("stage",["",...lessonSteps],quest.stage ?? "")) : ""}
       ${block("完成見本の色と向き",
         field("進捗バッジの名前",text("goal-label",quest.goalPreview.label)) +
@@ -137,7 +140,7 @@ export function mountStudio(root) {
       ${field("保護条件",select("guard",guardIds.map(id => [id,guardLabels[id]]),quest.guard.id))}
       ${check("gauge","安心ゲージ",quest.guard.reassuranceGauge)}
       ${field("マクロ",select("macro-mode",[["locked","1手ずつ"],["unlocked","4手を1タップ"]],quest.macroMode))}
-      ${block("親指ドック · 最大6個",`<div class="ms-controls">${actions.map(token => check(`control:${token}`,token,quest.controls.includes(token))).join("")}</div>`)}
+      ${block("親指ドック · 基本の手を最大6個",`<p class="ms-note">持ち替えは常設です。ミッションでは単発回転の正逆ペアも展開できます。</p><div class="ms-controls">${actions.map(token => check(`control:${token}`,token,quest.controls.includes(token))).join("")}</div>`)}
       ${block("カメラと目印",field("基準アングル",select("view",views,quest.camera.view)) +
         ["back","bottom"].map((name,index) => check(`peek:${name}`,index ? "底をのぞく" : "裏をのぞく",quest.camera.peekViews.includes(name))).join("") +
         check("showWorkSlot","作業用スロット",quest.camera.showWorkSlot) + check("showFocus","注目位置",quest.camera.showFocus) +
@@ -193,7 +196,7 @@ export function mountStudio(root) {
       badge("tutorial-copy",!issue,issue || "ゴールの説明に操作命令なし");
       try {
         const curve = verifyLesson(chapter);
-        badge("tutorial-curve",true,"最短タップ数 A → D · " + curve.join(" → "));
+        badge("tutorial-curve",true,(chapter.id === 0 ? "回転・持ち替えの練習 · " : "基本の手で最短 A → D · ") + curve.join(" → "));
       } catch (error) {
         badge("tutorial-curve",false,error.message);
       }
@@ -202,7 +205,7 @@ export function mountStudio(root) {
         if (fieldErrors.size) throw new Error(fieldErrors.values().next().value);
         const result = verifyQuest(quest);
         if (quest.setup.history?.randomColor) for (let offset=1; offset<4; offset++) verifyQuest(quest,offset);
-        badge("proof",true,`クリア可能 · 最短 ${result.path.length}タップ`);
+        badge("proof",true,`クリア可能 · 基本の手で最短 ${result.path.length}タップ`);
       } catch (error) {
         badge("proof",false,error.message);
       }
@@ -277,10 +280,15 @@ export function mountStudio(root) {
       form.querySelector('[name="quest"]').selectedOptions[0].textContent = value;
     }
     else if (textFields.includes(name)) { quest.copy[name] = value; updateCopy(); }
+    else if (name === "spot-intro") {
+      if (value.trim()) quest.intro = value;
+      else delete quest.intro;
+    }
     else if (name === "mechanic") {
       quest.mechanic = value;
       if (value !== "mission") delete quest.stage;
       if (value !== "combo") delete quest.demo;
+      if (value !== "spot") delete quest.intro;
       if (!["mission","combo"].includes(value)) delete quest.guide;
       quest.controls = [];
       quest.macroMode = "locked";
@@ -291,7 +299,7 @@ export function mountStudio(root) {
       }
       if (value === "combo") {
         quest.goal = {id:"combo",params:{macro:"IS",repeats:6}};
-        quest.demo ??= structuredClone(initialCampaign.chapters[0].quests.find(item => item.id === "combo-right").demo);
+        quest.demo ??= structuredClone(examples.find(item => item.id === "combo-right").demo);
         quest.controls = ["U","R","U'","R'"];
       }
       if (value === "mission") { quest.goal = {id:"state",params:{moves:["U"]}}; quest.controls = ["U","U'","R","R'"]; }
@@ -342,7 +350,7 @@ export function mountStudio(root) {
     else if (name === "correct") quest.choices.forEach((card,index) => { card.correct = index === Number(value); });
     else if (name === "combo-macro") {
       quest.goal.params.macro = value;
-      quest.demo = structuredClone(initialCampaign.chapters[0].quests.find(item => item.goal.params.macro === value).demo);
+      quest.demo = structuredClone(examples.find(item => item.goal.params.macro === value).demo);
       quest.controls = value === "IS" ? ["U","R","U'","R'"] : ["U'","L'","U","L"];
       return rerender();
     } else if (name === "repeats") quest.goal.params.repeats = Number(value);
