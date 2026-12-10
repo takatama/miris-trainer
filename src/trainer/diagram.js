@@ -196,7 +196,7 @@ export function transitionView(source, destination, preferred) {
   return Object.keys(cameras).reduce((best, view) => score(view) > score(best) ? view : best, preferred);
 }
 
-function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
+function destinationCue([x, y], [baseX, baseY], facing, focusCenters, source = false) {
   const dx = baseX - x;
   const dy = baseY - y;
   const projectedHeight = Math.hypot(dx, dy);
@@ -205,18 +205,19 @@ function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
   const limitX = (ux > 0 ? 345 - x : x - 15) / (Math.abs(ux) || Number.EPSILON);
   const limitY = (uy > 0 ? 280 - y : y - 15) / (Math.abs(uy) || Number.EPSILON);
   const height = Math.min(projectedHeight, Math.min(limitX, limitY) - 6);
+  const mark = source ? "data-source-pointer" : "data-watch-destination";
   const clearance = Math.min(...focusCenters.map(([fx, fy]) => {
     const along = Math.max(0, Math.min(height + 6, (fx - x) * ux + (fy - y) * uy));
     return Math.hypot(x + ux * along - fx, y + uy * along - fy);
   }));
   if (height < 12 || clearance < 17) {
-    return `<g data-watch-destination aria-hidden="true"><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#fffdf3" stroke-width="6"/>
+    return `<g ${mark} aria-hidden="true"><circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#fffdf3" stroke-width="6"/>
       <circle cx="${x}" cy="${y}" r="8" fill="none" stroke="#b22031" stroke-width="3"/></g>`;
   }
   const turn = number(Math.atan2(-dx, dy) * 180 / Math.PI);
   const end = number(height);
   const cap = number(8 * facing);
-  return `<g data-watch-destination transform="translate(${x} ${y}) rotate(${turn})" aria-hidden="true">
+  return `<g ${mark} transform="translate(${x} ${y}) rotate(${turn})" aria-hidden="true">
     <circle cx="0" cy="0" r="4" fill="#b22031" stroke="#fffdf3" stroke-width="2"/>
     <g data-watch-cone>
       <path d="M0 0 L-8 ${end} A8 ${cap} 0 0 0 8 ${end} Z" fill="#cf303d" stroke="#fffdf3" stroke-width="3.5" stroke-linejoin="round"/>
@@ -228,6 +229,7 @@ function destinationCue([x, y], [baseX, baseY], facing, focusCenters) {
 export function cubeSvg(cube, {
   view, focus = [], work = [], fixedWork = false, focusStickers = [], destination, blocked, token, fraction = 0, dim = false, shadow = true,
   label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false, pieceMarks = {}, miniature = false,
+  sourceSticker, shortCues = false,
 } = {}) {
   view = view ?? slotView(work);
   const camera = unit(cameraVector(view));
@@ -248,6 +250,7 @@ export function cubeSvg(cube, {
   const workOutline = [];
   const focusCenters = [];
   let landing;
+  let sourcePointer;
   let obstruction;
   for (const { point, face, normal, tangent, vertical, sticker } of cubieFaces) {
     if (miniature && !sticker) continue;
@@ -300,8 +303,12 @@ export function cubeSvg(cube, {
       }
       if (destination && pieceKey(pos) === pieceKey(destination[0]) && face === destination[1]) {
         const tip = rotate(stickerCenter);
-        const base = add(tip, scale(outward, .72));
+        const base = add(tip, scale(outward, shortCues ? .40 : .72));
         landing = [screenPoint(tip), screenPoint(base), dot(outward, camera)];
+      }
+      if (sourceSticker && pieceKey(pos) === pieceKey(sourceSticker[0]) && face === sourceSticker[1]) {
+        const tip = rotate(stickerCenter);
+        sourcePointer = [screenPoint(tip),screenPoint(add(tip,scale(outward,.43))),dot(outward,camera)];
       }
     }
     planes.push({ depth: dot(rotate(center), camera), markup: `<path d="${body}" fill="#29302d" stroke="#202924" stroke-width="1"/>${surface}` });
@@ -310,7 +317,8 @@ export function cubeSvg(cube, {
   const shade = shadow && view !== "top" ? '<ellipse cx="180" cy="267" rx="98" ry="12" fill="#40402d" opacity=".08"/><ellipse cx="180" cy="267" rx="73" ry="7" fill="#40402d" opacity=".06"/>' : "";
   const cue = !showCue || !move || fraction ? "" : /^[xyz]/.test(token) && !miniature ?
     regripArrow(project, camera, move, token) : layerCue(cube, project, camera, move, token, miniature);
-  const marker = landing ? destinationCue(...landing, focusCenters) : "";
+  const marker = (landing ? destinationCue(...landing,focusCenters) : "") +
+    (sourcePointer ? destinationCue(...sourcePointer,[],true) : "");
   const blockedMark = obstruction ? `<g transform="translate(${obstruction.join(" ")})" data-watch-blocked aria-hidden="true">
     <path d="M-7 -7 L7 7 M7 -7 L-7 7" fill="none" stroke="#fffdf3" stroke-width="8" stroke-linecap="round"/>
     <path d="M-7 -7 L7 7 M7 -7 L-7 7" fill="none" stroke="#b22031" stroke-width="4.5" stroke-linecap="round"/>

@@ -142,8 +142,8 @@ export function mountStudio(root) {
       ${field("マクロ",select("macro-mode",[["locked","1手ずつ"],["unlocked","4手を1タップ"]],quest.macroMode))}
       ${block("親指ドック · 基本の手を最大6個",`<p class="ms-note">持ち替えは常設です。ミッションでは単発回転の正逆ペアも展開できます。</p><div class="ms-controls">${actions.map(token => check(`control:${token}`,token,quest.controls.includes(token))).join("")}</div>`)}
       ${block("カメラと目印",field("基準アングル",select("view",views,quest.camera.view)) +
-        ["back","bottom"].map((name,index) => check(`peek:${name}`,index ? "底をのぞく" : "裏をのぞく",quest.camera.peekViews.includes(name))).join("") +
         check("showWorkSlot","作業用スロット",quest.camera.showWorkSlot) + check("showFocus","注目位置",quest.camera.showFocus) +
+        field("持ち上げる白い辺",select("source-sticker",["",...stickerIds.filter(id => id.split(":")[0].length === 2)],quest.camera.sourceSticker ?? "")) +
         field("行き先の目印",select("cue-mode",[["always","いつも"],["hint","ヒント時"],["never","非表示"]],quest.camera.destinationCueMode)) +
         field("行き先のステッカー",select("destination",["",...stickerIds],quest.camera.destinationSticker ?? "")))}
       ${block("クリア判定の詳細",quest.mechanic === "spot" ?
@@ -286,6 +286,7 @@ export function mountStudio(root) {
     }
     else if (name === "mechanic") {
       quest.mechanic = value;
+      delete quest.macroGrip;
       if (value !== "mission") delete quest.stage;
       if (value !== "combo") delete quest.demo;
       if (value !== "spot") delete quest.intro;
@@ -339,10 +340,13 @@ export function mountStudio(root) {
       return rerender();
     } else if (kind === "control") quest.controls = checked ? [...quest.controls,key] : quest.controls.filter(token => token !== key);
     else if (kind === "sticker") quest.targetStickers = checked ? [...quest.targetStickers,key] : quest.targetStickers.filter(token => token !== key);
-    else if (kind === "peek") quest.camera.peekViews = checked ? [...quest.camera.peekViews,key] : quest.camera.peekViews.filter(item => item !== key);
     else if (name === "view") quest.camera.view = value;
     else if (["showFocus","showWorkSlot"].includes(name)) quest.camera[name] = checked;
     else if (name === "cue-mode") quest.camera.destinationCueMode = value;
+    else if (name === "source-sticker") {
+      if (value) quest.camera.sourceSticker = value;
+      else delete quest.camera.sourceSticker;
+    }
     else if (name === "destination") {
       if (value) quest.camera.destinationSticker = value;
       else delete quest.camera.destinationSticker;
@@ -350,8 +354,11 @@ export function mountStudio(root) {
     else if (name === "correct") quest.choices.forEach((card,index) => { card.correct = index === Number(value); });
     else if (name === "combo-macro") {
       quest.goal.params.macro = value;
-      quest.demo = structuredClone(examples.find(item => item.goal.params.macro === value).demo);
-      quest.controls = value === "IS" ? ["U","R","U'","R'"] : ["U'","L'","U","L"];
+      const example = examples.find(item => item.goal.params.macro === value);
+      quest.demo = structuredClone(example.demo);
+      quest.controls = [...example.controls];
+      if (example.macroGrip) quest.macroGrip = example.macroGrip;
+      else delete quest.macroGrip;
       return rerender();
     } else if (name === "repeats") quest.goal.params.repeats = Number(value);
     else if (name === "work") {

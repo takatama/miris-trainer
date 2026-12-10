@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { expand, regrips, verifyCampaign, verifyLesson, promptIssue, promptLimit, textFields } from "../src/scenarios/model.js";
+import { expandPath, regrips, verifyCampaign, verifyLesson, promptIssue, promptLimit, textFields } from "../src/scenarios/model.js";
 import { whiteCrossDone } from "../src/engine/conditions.js";
 import { ruby } from "../src/trainer/reading.js";
 
@@ -33,7 +33,7 @@ for (const {quest, path, board} of results) {
   for (const grip of regrips) {
     assert.deepEqual(board.damage(board.cube.turn(grip)),[],quest.id + " preserves protected pieces on regrip");
     if (quest.mechanic === "mission" && quest.goal.id !== "front-center") {
-      const finished = board.cube.apply(path.flatMap(expand));
+      const finished = board.cube.apply(expandPath(path,quest,board.cube));
       assert.equal(board.keeps(finished.turn(grip)),true,quest.id + " keeps a completed goal on regrip");
     }
   }

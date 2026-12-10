@@ -149,6 +149,19 @@ try {
     }, "new game document after reload");
   }
   async function introduction(quest) {
+    if (quest.guide?.quiz) {
+      const trainingBoard = (await state()).board;
+      for (const [index,question] of quest.guide.quiz.entries()) {
+        assert.equal(await evaluate("document.querySelector('[data-quiz-step]').textContent"),`判断 ${index+1} / 2`);
+        const diagramBefore = await evaluate("document.querySelector('[data-quiz-board]').innerHTML");
+        await tap(select("quiz-answer",1-question.answer));
+        assert.equal(await evaluate("document.querySelector('[data-quiz-feedback]').textContent"),question.tip);
+        assert.equal(await evaluate("document.querySelector('[data-quiz-board]').innerHTML"),diagramBefore);
+        await tap(select("quiz-answer",question.answer));
+      }
+      assert.equal((await state()).board,trainingBoard,"quiz feedback keeps the playable board unchanged");
+      await tap("[data-quiz-demo]");
+    }
     const info = () => evaluate(`(() => {
       const card=document.querySelector('[data-intro]');
       if (!card || card.closest('[hidden]')) return null;
@@ -179,7 +192,7 @@ try {
     assert.ok(before?.model && before.svg && before.disabled && before.onScreen,quest.id);
     assert.equal(before.phase,"source",quest.id);
     assert.ok(before.source.length,quest.id);
-    if (quest.guide) assert.ok(before.slot,quest.id + " fixed working slot");
+    if (quest.guide?.slots.length || quest.guide?.pair) assert.ok(before.slot,quest.id + " fixed working slot");
     if (quest.guide?.underside) {
       assert.ok(before.whiteUnder,quest.id + " white sticker shown from below");
       assert.equal(new Set(before.source.map(id => id.split(":")[0])).size,2,quest.id + " both pieces marked");
@@ -203,8 +216,9 @@ try {
       await advance(4,100);
       const aligned = await info();
       assert.equal(aligned.phase,"aligned",quest.id);
-      assert.ok(aligned.source.includes("UF:F"),quest.id + " matching edge on the front");
-      assert.ok(aligned.stickers.some(([id,color]) => id === "UF:F" && color === "B"));
+      const side = quest.macroGrip ? "UR:R" : "UF:F";
+      assert.ok(aligned.source.includes(side),quest.id + " matching edge above the blue center");
+      assert.ok(aligned.stickers.some(([id,color]) => id === side && color === "B"));
     }
     await advance(34,100);
     const after = await info();
@@ -223,14 +237,14 @@ try {
     assert.equal(await info(),null,quest.id);
   }
   const visualCube = () => evaluate("document.querySelector('[data-cube] svg').innerHTML");
-  async function dragCube() {
+  async function dragCube(settle = true) {
     const initial = await state();
     const point = await evaluate(`(() => {
       const {x,y,width,height}=document.querySelector('[data-cube] svg').getBoundingClientRect();
       return {x:x+width/2,y:y+height/2};
     })()`);
     const before = await visualCube();
-    const miniatures = () => evaluate("document.querySelector('[data-toolbar] [data-move-preview]').innerHTML");
+    const miniatures = () => evaluate("document.querySelector('[data-move-preview]')?.innerHTML");
     const originalMiniature = await miniatures();
     await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
     for (const distance of [20,45,75]) {
@@ -242,6 +256,7 @@ try {
     assert.equal((await state()).board,initial.board,"touch drag leaves the actual board unchanged");
     assert.equal((await state()).status,initial.status,"a drag never answers a sticker question");
     assert.equal(await miniatures(),originalMiniature,"peek keeps the move notation and its model anchored to the front");
+    if (!settle) return;
     await advance(2,100);
     assert.notEqual(await visualCube(),before,"spring-back animates");
     await advance(2,100);
@@ -249,21 +264,6 @@ try {
     assert.equal((await state()).view,initial.view);
   }
 
-  async function peekCube() {
-    const before = await visualCube();
-    const initial = await state();
-    await tap("[data-peek]");
-    await advance(2,100);
-    const during = await visualCube();
-    assert.ok(during !== before,"peek visibly moves through an intermediate frame");
-    assert.equal((await state()).view,initial.view,"named view changes when the orbit settles");
-    assert.equal((await state()).board,initial.board);
-    assert.ok(await evaluate("Boolean(document.querySelector('[data-cube][data-orbiting]'))"));
-    await advance(10,100);
-    assert.ok(await visualCube() !== during,"peek continues to its destination");
-    assert.notEqual((await state()).view,initial.view);
-    assert.equal((await state()).board,initial.board);
-  }
   async function audit(label, targets = [], previous = []) {
     const report = await evaluate(`(() => {
       const issues=[];
@@ -294,9 +294,9 @@ try {
           if(Math.hypot(gapX,gapY)<7.99) issues.push('button gap '+i);
         }
       });
-      const miniatures=[...root.querySelectorAll('[data-move]')];
+      const miniatures=[...root.querySelectorAll('[data-dock] [data-move]')];
       for(const button of miniatures) {
-        const key=button.dataset.move, expected=key==='IS'?'R':key==='MIRIS'?"L'":key;
+        const key=button.dataset.move, expected=key==='IS'?'R':key==='MIRIS'?(root.dataset.quest==='slot-pair-left'?"F'":"L'"):key;
         const model=button.querySelector('[data-move-preview] svg');
         const cue=model?.querySelector('[data-cue]');
         if(!cue || cue.dataset.direction!==expected || !cue.querySelector('polygon')) issues.push('missing movement triangles '+key);
@@ -304,7 +304,7 @@ try {
           const [bx,by,bw,bh]=rect(button);
           const [mx,my,mw,mh]=rect(model);
           if(mw<40 || mh<40 || mx<bx-.1 || mx+mw>bx+bw+.1 || my<by-.1 || my+mh>by+bh+.1) issues.push('unreadable miniature '+key);
-          if(root.dataset.busy==='false' && root.dataset.view==='front' && !/^B/.test(key) && cue?.dataset.cuePlacement==='surface') {
+          if(root.dataset.busy==='false' && root.dataset.view==='front' && cue?.dataset.cuePlacement==='surface') {
             const main=root.querySelector('[data-cube] svg');
             const centers=[...model.querySelectorAll('[data-sticker]')].filter(shape=>shape.dataset.sticker.length===3);
             if(centers.some(center=>center.hasAttribute('data-dimmed') ||
@@ -319,7 +319,13 @@ try {
           }
         }
       }
-      if(!miniatures.some(button=>button.dataset.move==="y") || !miniatures.some(button=>button.dataset.move==="y'")) issues.push('missing regrip');
+      const grips=[...root.querySelectorAll('[data-grip]')];
+      const gripBoxes=grips.map(rect);
+      const boardBox=rect(root.querySelector('[data-cube]'));
+      if(grips.length!==2 || grips[0].dataset.move!=="y'" || grips[1].dataset.move!=="y" ||
+        gripBoxes.some(box=>!fits(box)||box[2]<48||box[3]<48) ||
+        gripBoxes[0][0]+gripBoxes[0][2]>boardBox[0] || gripBoxes[1][0]<boardBox[0]+boardBox[2] ||
+        root.querySelector('[data-peek]')) issues.push('regrips should flank the cube without a peek button');
       if(Number(root.dataset.chapterId)<3 && miniatures.some(button=>['IS','MIRIS'].includes(button.dataset.move))) issues.push('premature macro');
       const mirrored=miniatures.find(button=>button.dataset.move==='MIRIS');
       const right=miniatures.find(button=>button.dataset.move==='IS');
@@ -343,14 +349,14 @@ try {
 
   async function answer(quest, path, before) {
     const anchor = () => evaluate("document.querySelector('[data-reference]').textContent");
-    if (quest.guide) {
-      assert.match(await anchor(),/^正面 青 · 基準 青/);
+    if (quest.guide?.slots.length) {
+      assert.match(await anchor(),quest.macroGrip ? /^正面 オレンジ · 基準 青/ : /^正面 青 · 基準 青/);
     }
     for (let index = 0; index < path.length; index++) {
       const token = path[index];
       const selector = quest.mechanic === "spot" ? "[data-cube] " + select("sticker", token) :
         quest.mechanic === "choice" ? select("choice", token) : select("move", token);
-      const beforeMiris = token === "MIRIS" ? await state() : null;
+      const beforeMiris = token === "MIRIS" && !quest.macroGrip ? await state() : null;
       await tap(selector);
       if (beforeMiris) {
         const regrip = () => evaluate("document.querySelector('[data-cube]').dataset.mirisRegrip");
@@ -416,6 +422,14 @@ try {
       }
       const starting = await evaluate("Number(document.querySelector('[data-subgoal-progress]').dataset.value)");
       const before = await audit(quest.id, quest.targetStickers ?? []);
+      if (quest.camera.sourceSticker) {
+        assert.ok(await evaluate("Boolean(document.querySelector('[data-cube] [data-source-pointer]'))"),quest.id + " white edge marker");
+      }
+      if (quest.id === "lesson-3-a") {
+        assert.equal(await evaluate("new Set([...document.querySelectorAll('[data-cube] [data-piece-mark=source]')].map(mark=>mark.dataset.markedSticker.split(':')[0])).size"),2);
+        assert.ok(await evaluate("Boolean(document.querySelector('[data-cube] [data-work-slot]'))"),"reserved slot differs from insertion pair");
+      }
+      if (quest.id === "slot-first") assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-dock] [data-move]')].map(button=>button.dataset.move)"),["IS"]);
       await answer(quest, quest.id === "spot-edge" ? ["UF:F"] : path, before);
       if (quest.id === "spot-edge") {
         assert.equal(await evaluate("document.querySelector('[data-subgoal-progress]').dataset.value"),"1");
@@ -445,11 +459,10 @@ try {
     const expanded = await audit("expanded daisy dock");
     const back = await evaluate(`(() => {
       const button=document.querySelector('[data-move="B"]');
-      return Boolean(button.title && button.querySelector('[data-sticker="B:B"]'));
+      return Boolean(button.title && button.querySelector('[data-sticker="F:F"]') && !button.textContent.includes('裏から'));
     })()`);
-    assert.ok(back,"the rear turn has a rear-facing miniature and guidance");
-    await tap("[data-peek]");
-    await advance(2,100);
+    assert.ok(back,"the rear turn keeps the front-facing miniature with guidance");
+    await dragCube(false);
     await tap(select("move","y'"));
     await advance(2,100);
     assert.equal((await state()).board,startingBoard.key,"the physical regrip starts after the camera springs back");
@@ -482,9 +495,6 @@ try {
       const before = await audit(quest.id, quest.targetStickers ?? []);
       if (quest.mechanic === "spot") {
         await dragCube();
-        await peekCube();
-        await peekCube();
-        await peekCube();
         assert.equal((await state()).view,quest.camera.view);
         const wrong = await evaluate(`[...document.querySelectorAll('[data-cube] [data-sticker]')].find(node=>{
           const {x,y,width,height}=node.getBoundingClientRect();
@@ -507,7 +517,7 @@ try {
         assert.equal((await state()).status, "retry");
       } else {
         if (quest.mechanic === "mission") {
-          const bad = quest.controls.find(token => board.damage(board.cube.apply(expand(token))).length);
+          const bad = quest.controls.find(token => board.damage(board.cube.apply(expand(token,quest))).length);
           if (bad) {
             await tap(select("move", bad));
             await advance();
@@ -520,7 +530,7 @@ try {
             guardChecks++;
           }
           if (quest.id === "lesson-1-a") {
-            const reverse = inverse(expand(path[0]))[0];
+            const reverse = inverse(expand(path[0],quest))[0];
             await tap(select("move",reverse));
             await advance();
             assert.equal((await state()).status,"ready","unprotected wrong turn stays playable");
@@ -531,15 +541,15 @@ try {
             assert.equal((await state()).board,board.cube.key);
             turningFeedback++;
           }
-          const alternate = quest.controls.find(token => token !== path[0] && board.allowed(board.cube.apply(expand(token))) &&
-            !board.keeps(board.cube.apply(expand(token))) && shortest(quest, board, board.cube.apply(expand(token)), 5)?.length);
+          const alternate = quest.controls.find(token => token !== path[0] && board.allowed(board.cube.apply(expand(token,quest))) &&
+            !board.keeps(board.cube.apply(expand(token,quest))) && shortest(quest, board, board.cube.apply(expand(token,quest)), 5)?.length);
           if (alternate) {
-            const recovery = shortest(quest, board, board.cube.apply(expand(alternate)), 5);
+            const recovery = shortest(quest, board, board.cube.apply(expand(alternate,quest)), 5);
             await tap(select("move", alternate));
             await advance();
             await tap("[data-hint]");
             const indicated = await evaluate("document.querySelector('[data-move].is-hint')?.dataset.move");
-            assert.ok(indicated && shortest(quest,board,board.cube.apply(expand(alternate)).apply(expand(indicated)),5)?.length === recovery.length-1,quest.id);
+            assert.ok(indicated && shortest(quest,board,board.cube.apply(expand(alternate,quest)).apply(expand(indicated,quest)),5)?.length === recovery.length-1,quest.id);
             if (!ongoingRestoreChecks) {
               const moved = (await state()).board;
               await reload();
@@ -554,14 +564,14 @@ try {
         }
         if (quest.id === "warmup-turn") await dragCube();
         if (path.length > 1 && path[0] !== "MIRIS") {
-          await peekCube();
+          await dragCube(false);
           assert.notEqual((await state()).view, quest.camera.view);
           await tap(select("move", path[0]), 4);
           await advance(2, 30);
           await audit(quest.id + " spring back", [], before);
           await advance();
           assert.equal((await state()).view, quest.camera.view);
-          assert.equal((await state()).board, board.cube.apply(expand(path[0])).key, "one tap accepted during animation");
+          assert.equal((await state()).board, board.cube.apply(expand(path[0],quest)).key, "one tap accepted during animation");
           await tap("[data-undo]");
           await advance();
           assert.equal((await state()).board, board.cube.key);

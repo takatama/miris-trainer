@@ -11,7 +11,20 @@ export const macros = { IS, MIRIS };
 export const actions = [...turns, ...Object.keys(macros)];
 export const goalIds = ["sticker", "choice", "combo", "state", "pieces", "front-center", ...STEPS.map(step => step.id)];
 export const guardIds = ["none", "petals", "white-cross", "three-slots"];
-export const expand = token => Object.hasOwn(macros, token) ? macros[token] : [token];
+export function expand(token, quest, cube, setup) {
+  if (!Object.hasOwn(macros,token)) return [token];
+  if (token !== "MIRIS" || quest?.macroGrip !== "y'") return macros[token];
+  const face = setup && cube ? faceAt(setup,cube,"F") : "F";
+  return macros[token].map(move => move.replace(/^L/,face));
+}
+export function expandPath(path, quest, setup) {
+  let cube = setup;
+  return path.flatMap(token => {
+    const moves = expand(token,quest,cube,setup);
+    if (cube && quest.macroGrip) cube = cube.apply(moves);
+    return moves;
+  });
+}
 export const moveTokens = action => action.operations.map(move => move.token);
 export const regrips = ["y'", "y"];
 export const facePairs = FACES.flatMap(face => [face, face + "'"]);
@@ -40,10 +53,10 @@ export function playableControls(quest) {
 export const textFields = ["prompt", "tip", "success", "guardTriggered"];
 const historyCache = new Map();
 
-export function compress(moves) {
+export function compress(moves, quest) {
   const taps = [];
   for (let i = 0; i < moves.length;) {
-    const macro = Object.keys(macros).find(id => macros[id].every((token, offset) => moves[i + offset] === token));
+    const macro = Object.keys(macros).find(id => expand(id,quest).every((token, offset) => moves[i + offset] === token));
     taps.push(macro ?? moves[i]);
     i += macro ? 4 : 1;
   }
@@ -222,8 +235,15 @@ function petals(cube) {
 export function shortest(quest, board = prepare(quest), initial = board.cube, limit = 8, controls = quest.controls, maxStates = Infinity) {
   if (board.keeps(initial)) return [];
   const edges = controls.map(token => {
-    const moves = expand(token);
-    return {token, moves, reverse:inverse(moves)};
+    if (token === "MIRIS" && quest.macroGrip) {
+      return {token, resolve: (cube,reverse) => {
+        const moves = expand(token,quest,cube,board.cube);
+        return reverse ? inverse(moves) : moves;
+      }};
+    }
+    const moves = expand(token,quest);
+    const undo = inverse(moves);
+    return {token, resolve: (_cube,reverse) => reverse ? undo : moves};
   });
   const forward = new Map([[initial.key,[]]]);
   let layer = [initial];
@@ -239,7 +259,7 @@ export function shortest(quest, board = prepare(quest), initial = board.cube, li
     for (const cube of inputs) {
       const path = seen.get(cube.key);
       for (const edge of edges) {
-        const state = cube.apply(reverse ? edge.reverse : edge.moves);
+        const state = cube.apply(edge.resolve(cube,reverse));
         if (seen.has(state.key) || !board.allowed(state)) continue;
         const route = reverse ? [edge.token,...path] : [...path,edge.token];
         if (exact && opposite.has(state.key)) {
@@ -282,11 +302,14 @@ export function verifyQuest(quest, colorOffset = 0) {
   require(isObject(camera) && views.includes(camera.view) && included(camera.peekViews, ["back", "bottom"]) &&
     new Set(camera.peekViews).size === camera.peekViews.length && typeof camera.showWorkSlot === "boolean" &&
     typeof camera.showFocus === "boolean" && ["always", "hint", "never"].includes(camera.destinationCueMode) &&
-    (camera.destinationSticker === undefined || stickerIds.includes(camera.destinationSticker)), "カメラ設定が不正です");
+    (camera.destinationSticker === undefined || stickerIds.includes(camera.destinationSticker)) &&
+    (camera.sourceSticker === undefined || stickerIds.includes(camera.sourceSticker)), "カメラ設定が不正です");
   require(included(quest.controls, actions) && quest.controls.length <= 6 &&
     new Set(quest.controls).size === quest.controls.length, "許可ボタンは重複なしで最大6個です");
   require(["locked", "unlocked"].includes(quest.macroMode) &&
     (quest.macroMode === "unlocked" || !quest.controls.some(token => Object.hasOwn(macros, token))), "マクロ設定と許可ボタンが一致しません");
+  require(quest.macroGrip === undefined || quest.macroGrip === "y'" &&
+    (quest.goal?.params?.macro === "MIRIS" || quest.controls.includes("MIRIS")), "左の4手の持ち替え設定が不正です");
   require(isObject(quest.goal) && goalIds.includes(quest.goal.id) && isObject(quest.goal.params), "ゴール設定が不正です");
   require(isObject(quest.guard) && guardIds.includes(quest.guard.id) && typeof quest.guard.reassuranceGauge === "boolean", "保護条件が不正です");
   require(isObject(quest.copy) && textFields.every(field => isText(quest.copy[field])), "文言の必須項目を入力してください");
@@ -310,12 +333,21 @@ export function verifyQuest(quest, colorOffset = 0) {
   if (quest.guide !== undefined) {
     const guide = quest.guide;
     require(["mission","combo"].includes(quest.mechanic) && isObject(guide) && isText(guide.text) && included(guide.slots,["DFR","DLF"]) &&
-      guide.slots.length >= 1 && new Set(guide.slots).size === guide.slots.length &&
+      new Set(guide.slots).size === guide.slots.length &&
       (guide.underside === undefined || typeof guide.underside === "boolean") &&
+      (guide.pair === undefined || typeof guide.pair === "boolean") &&
+      (guide.quiz === undefined || guide.underside && Array.isArray(guide.quiz) && guide.quiz.length === 2 &&
+        guide.quiz.every(item => isObject(item) && isText(item.prompt) && isText(item.tip) &&
+          Array.isArray(item.options) && item.options.length === 2 && item.options.every(isText) &&
+          integer(item.answer,0,1))) &&
       (guide.taps === undefined || integer(guide.taps,1,5)), "やってみようガイドの設定が不正です");
   }
   if (params.work !== undefined) require(typeof params.work === "string" && /^[BGOR]{2}$/.test(params.work), "作業用スロットの色が不正です");
   const board = prepare(quest, colorOffset);
+  if (camera.sourceSticker) {
+    const [position,face] = camera.sourceSticker.split(":");
+    require(position.length === 2 && board.cube.sticker(position,face) === "W", "持ち上げる白い辺を指定してください");
+  }
   if (quest.mechanic === "spot") {
     require(quest.goal.id === "sticker" && included(quest.targetStickers, stickerIds) &&
       quest.targetStickers.length && quest.targetStickers.length < stickerIds.length &&
@@ -341,8 +373,8 @@ export function verifyQuest(quest, colorOffset = 0) {
     }), "お手本では見本に含まれる角を実際にそろえてください");
     require(quest.goal.id === "combo" && Object.hasOwn(macros, params.macro ?? "") &&
       integer(params.repeats, 1, 6) && quest.macroMode === "locked" &&
-      macros[params.macro].every(token => quest.controls.includes(token)), "コンボの操作設定が不正です");
-    const path = Array.from({length: params.repeats}, () => macros[params.macro]).flat();
+      expand(params.macro,quest).every(token => quest.controls.includes(token)), "コンボの操作設定が不正です");
+    const path = Array.from({length: params.repeats}, () => expand(params.macro,quest)).flat();
     let state = board.cube;
     for (const token of path) {
       state = state.turn(token);
@@ -350,14 +382,15 @@ export function verifyQuest(quest, colorOffset = 0) {
     }
     return { board, path };
   }
-  require(!["sticker", "choice", "combo"].includes(quest.goal.id) && quest.controls.length >= 4,
+  const firstMacro = Boolean(quest.guide && quest.controls.length === 1 && Object.hasOwn(macros,quest.controls[0]));
+  require(!["sticker", "choice", "combo"].includes(quest.goal.id) && (quest.controls.length >= 4 || firstMacro),
     "ミッションには4〜6個の操作を用意してください");
-  require(quest.controls.some(token => !token.endsWith("2") && quest.controls.includes(inverse(expand(token)).join(" "))) ||
+  require(firstMacro || quest.controls.some(token => !token.endsWith("2") && quest.controls.includes(inverse(expand(token,quest)).join(" "))) ||
     quest.controls.includes("IS") && quest.controls.includes("MIRIS"), "逆向きの操作か、左右のコンボを用意してください");
   require(board.allowed(board.cube), "開始時に保護条件が破れています");
   require(!board.keeps(board.cube), "初期盤面でクリア条件を満たしています");
   if (quest.goal.id === "front-center") require(quest.goal.params.moves?.every(token => regrips.includes(token)), "正面のセンターを持ち替えで指定してください");
-  const plan = quest.macroMode === "unlocked" ? compress(params.moves ?? board.plan) : (params.moves ?? board.plan);
+  const plan = quest.macroMode === "unlocked" ? compress(params.moves ?? board.plan,quest) : (params.moves ?? board.plan);
   const path = shortest(quest, board, board.cube, plan.length ? Math.min(8, plan.length) : 8);
   require(path, "許可ボタンと保護条件で到達できる手順が見つかりません");
   return { board, path };
@@ -393,19 +426,21 @@ export function verifyLesson(chapter, results = chapter.quests.map(quest => ({qu
       result.board.cube.key === result.board.demo.key &&
       result.board.cube.apply(result.path).key === result.board.target.key);
     const guided = [right,left,insert,pairRight,pairLeft,finish].every(result => result?.quest.guide &&
-      result.board.cube.center("F") === "B" && result.board.cube.apply(result.path.flatMap(expand)).center("F") === "B" &&
+      result.board.cube.center(result.quest.macroGrip ? "R" : "F") === "B" &&
+      result.board.cube.apply(expandPath(result.path,result.quest)).center(result.quest.macroGrip ? "R" : "F") === "B" &&
       (!result.quest.guide.taps || result.path.length >= result.quest.guide.taps));
     if (!practice || !guided) throw new Error("3章は左右の4手を練習し、正面のセンターと作業場所を示して始めてください");
-    for (const [result,hand,slot] of [[pairRight,"IS","DFR"],[pairLeft,"MIRIS","DLF"]]) {
+    for (const [result,hand,shelf,side] of [[pairRight,"IS","UF","F"],[pairLeft,"MIRIS","UR","R"]]) {
       const {quest,board,path} = result;
-      const edge = board.target.piece("UF");
+      const slot = "DFR";
+      const edge = board.target.piece(shelf);
       const start = board.cube.locate(edge);
       const aligned = board.cube.apply(expand(path[0]));
       const corner = board.cube.piece(slot);
-      if (!quest.guide.underside || quest.guide.slots[0] !== slot || path.length !== 2 ||
+      if (!quest.guide.underside || !quest.guide.quiz || quest.guide.slots[0] !== slot || path.length !== 2 ||
         path[1] !== hand || !start?.includes("U") || corner.replace("W","") !== edge ||
-        board.cube.sticker(slot,"D") !== "W" || aligned.locate(edge) !== "UF" ||
-        aligned.sticker("UF","F") !== aligned.center("F")) {
+        board.cube.sticker(slot,"D") !== "W" || aligned.locate(edge) !== shelf ||
+        aligned.sticker(shelf,side) !== aligned.center(side)) {
         throw new Error("3章のペア作りは、下向きの白い角と横2色が同じ辺を正面で合わせる例にしてください");
       }
     }

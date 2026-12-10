@@ -58,14 +58,15 @@ body:has(.mg) > .skip-link, body:has(.studio) > .skip-link { display: none; }
 .mg-help { display:flex; gap: 8px; }
 .mg-help button { font-size: 11px; font-weight: 750; height: 29px; padding-inline: 10px; color: var(--mg-green); }
 .mg-stage {
-  display:grid; grid-template-rows: minmax(0,1fr) 52px; min-height:0; min-width:0; position:relative;
+  display:grid; grid-template: minmax(0,1fr) / 62px minmax(0,1fr) 62px; min-height:0; min-width:0; position:relative;
   background-color: #e6efe3;
   background-image: radial-gradient(ellipse, #fffef2d9, #e3ede48a 60%, #dceaddcc), linear-gradient(#9bb8a847 1px,transparent 1px), linear-gradient(90deg,#9bb8a847 1px,transparent 1px);
   background-size:auto, 21px 21px, 21px 21px;
   background-position:center;
   border-block:1px solid #d4e1d7;
 }
-.mg-cube { position:relative; display:grid; place-items:center; min-height:0; min-width:0; touch-action:manipulation; }
+.mg-stage:has([data-free-picker]:not([hidden])) { grid-template-rows:minmax(0,1fr) 52px; }
+.mg-cube { grid-area:1 / 2; position:relative; display:grid; place-items:center; min-height:0; min-width:0; touch-action:manipulation; }
 .mg-cube svg { position:absolute; inset:0; margin:auto; width:min(calc(100% - 22px), 338px); height:calc(100% - 24px); max-height:338px; display:block; overflow:visible; }
 .mg-cube svg :not([data-sticker]) { pointer-events:none; }
 .mg-cube svg { pointer-events:auto; }
@@ -73,9 +74,14 @@ body:has(.mg) > .skip-link, body:has(.studio) > .skip-link { display: none; }
 .mg[data-quest] .mg-cube [data-sticker] { cursor:pointer; }
 .mg-cube[data-spark] [data-watch-focus] { filter:drop-shadow(0 0 6px #adf631); animation:mg-flash .5s ease-out; }
 @keyframes mg-flash { from { filter:brightness(1.5) drop-shadow(0 0 12px #daff4e); } }
-.mg-view { align-self:start; display:flex; justify-content:center; gap:8px; }
+.mg-view { grid-area:2 / 1 / auto / -1; align-self:start; display:flex; justify-content:center; }
+.mg-view:has([hidden]) { display:none; }
 .mg-view button { min-height: 48px; font-size:12px; font-weight:750; border-color:#adc7b6; box-shadow:0 2px 7px #20513a12; }
-.mg-view button[aria-pressed="true"] { color:white; background:var(--mg-green); }
+.mg .mg-grip { align-self:center; justify-self:center; z-index:1; width:52px; min-height:54px; padding:3px;
+  display:grid; justify-items:center; align-content:center; color:var(--mg-green); font-size:9px; font-weight:850; }
+.mg-grip-left { grid-area:1 / 1; }
+.mg-grip-right { grid-area:1 / 3; }
+.mg-grip svg { width:34px; height:24px; }
 .mg-dock { padding: 5px 12px 10px; display:grid; gap: 8px; min-width:0; }
 .mg-status { display:grid; align-content:center; justify-items:center; gap:2px; text-align:center; padding:0 5px; }
 .mg-message { font-size:12px; font-weight:750; overflow-wrap:anywhere; color:#315c4e; }
@@ -201,17 +207,23 @@ body:has(.mg) > .skip-link, body:has(.studio) > .skip-link { display: none; }
 .mg-intro-figures.is-pair svg {
   width:100%; height:clamp(100px,19dvh,150px);
 }
+.mg-quiz [data-quiz-board] svg { display:block; width:min(100%,220px); height:clamp(150px,31dvh,228px); margin:auto; }
+.mg-quiz [data-quiz-options] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.mg-quiz [data-quiz-feedback] { min-height:46px; color:var(--mg-green); }
+.mg-quiz [data-quiz-demo] { width:100%; background:var(--mg-green); color:white; }
 .mg-keys.mg-face-keys, .mg-keys.mg-special {
   grid-template-columns:repeat(6,minmax(0,1fr));
   grid-auto-rows:56px;
 }
 .mg-keys.mg-toolbar {
-  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-columns:repeat(2,minmax(0,1fr));
   grid-auto-rows:57px;
 }
 .mg-keys.mg-toolbar:has([data-extra-faces]) {
-  grid-template-columns:repeat(5,minmax(0,1fr));
+  grid-template-columns:repeat(3,minmax(0,1fr));
 }
+.mg-keys.mg-toolbar:not(:has([data-move])) { grid-template-columns:minmax(0,1fr); grid-auto-rows:48px; }
+.mg-keys.mg-toolbar:not(:has([data-extra-faces])) [data-move="IS"]:only-child { grid-column:1 / -1; }
 .mg-toolbar [data-extra-faces] { grid-column:-2; overflow-wrap:anywhere; }
 .mg-toolbar [data-extra-faces][aria-pressed="true"] { background:var(--mg-lite); border-color:#82a794; }
 .mg-keys:is(.mg-face-keys,.mg-special,.mg-toolbar) button[data-move] {
