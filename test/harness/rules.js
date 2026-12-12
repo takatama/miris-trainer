@@ -56,6 +56,7 @@ export function layout({width,height,scroll,boxes}, previous) {
 }
 
 export function checkFrame(frame) {
+  checkSelection(frame);
   layout(frame);
   assert.equal(frame.stickers.length,54);
   const swatches={R:[232,112,89],B:[87,134,201],G:[61,157,105],W:[255,249,233],O:[244,160,77],Y:[248,207,70]};
@@ -84,4 +85,48 @@ export function checkFrame(frame) {
     assert.equal(frame.progress,count+"/4");
     assert.equal(frame.done,count===4);
   }
+}
+
+export function checkSelection({selected,layer,previews,board,mode,done,pointers}) {
+  if(!selected) {
+    assert.equal(layer.length,0);
+    assert.ok(previews.length===3 && previews.every(p=>p.disabled && !p.move));
+  } else {
+    const expected=positions.filter(p=>p.includes(selected)).flatMap(p=>[...p].map(f=>p+":"+f));
+    assert.deepEqual([...layer].sort(),expected.sort(),"selected layer must include all 21 stickers");
+    assert.deepEqual(previews.map(p=>p.move),[selected+"'",selected+"2",selected]);
+    for(const preview of previews) {
+      assert.equal(preview.cue,preview.move);
+      if(preview.arc) checkArc(preview.move,preview.geometry);
+      assert.equal(preview.triangles,preview.move.endsWith("2")?12:6);
+      assert.equal(preview.stickers.length,27);
+      for(const [id,color] of preview.stickers) {
+        const [p,f]=id.split(":");
+        assert.equal(color,board[f][p]);
+      }
+    }
+  }
+  if((mode==="edge" || mode==="guide") && !done) {
+    assert.deepEqual(pointers.map(p=>p.kind).sort(),["destination","source"]);
+    assert.ok(pointers.every(p=>p.cone));
+    for(const pointer of pointers) {
+      const {tip,target,outward,face}=pointer.geometry;
+      assert.ok(Math.hypot(tip[0]-target[0],tip[1]-target[1])<1,"cone misses sticker");
+      // The renderer projects the origin to (180,149). The corresponding
+      // face center is on the same normal as the cone.
+      const x=face[0]-180,y=face[1]-149;
+      assert.ok((x*outward[0]+y*outward[1])/Math.hypot(x,y)>.999,"cone off normal");
+    }
+    const [p,f]=pointers.find(p=>p.kind==="source").at.split(":");
+    assert.equal(board[f][p],"W");
+    assert.ok(pointers.some(p=>p.visible));
+  } else assert.equal(pointers.length,0);
+}
+
+// The projected face can be oblique, but clockwise winding in screen space
+// and opposite endpoints on a half turn survive orthographic projection.
+export function checkArc(move,[[x,y],[u,v]]) {
+  assert.ok(Math.min(Math.hypot(x,y),Math.hypot(u,v))>10,"collapsed arrow");
+  if(move.endsWith("2")) assert.ok(Math.hypot(x+u,y+v)<2,"not a half turn");
+  else assert.ok((x*v-y*u)*(move.endsWith("'")?-1:1)>0,"wrong arrow winding");
 }

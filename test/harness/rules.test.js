@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Cube} from "../../src/engine/cube.js";
-import {checkGuide, layout, turn, petals} from "./rules.js";
+import {checkArc, checkGuide, layout, turn, petals} from "./rules.js";
 
 test("face cycles independently predict every sticker",()=>{
   const cube = new Cube().apply("F2 U B' R D2 L");
@@ -29,4 +29,13 @@ test("reject occlusion, small targets, shifts, overlap and missing controls",()=
   for(const patch of [{hit:false},{w:47},{x:58},{x:55},{x:300}])
     assert.throws(()=>layout({...base,boxes:[a,{...b,...patch}]},base));
   assert.throws(()=>layout({...base,boxes:[]}));
+});
+
+test("miniature arrow geometry distinguishes quarter, inverse and half turns",()=>{
+  const clockwise=[[0,-50],[30,10]];
+  checkArc("F",clockwise);
+  checkArc("F2",[[0,-50],[0,50]]);
+  assert.throws(()=>checkArc("F'",clockwise),/winding/);
+  assert.throws(()=>checkArc("F2",clockwise),/half turn/);
+  assert.throws(()=>checkArc("F",[[0,0],[10,50]]),/collapsed/);
 });

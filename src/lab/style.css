@@ -58,3 +58,29 @@ i { display:block; margin:auto; width:19px; height:12px; border-radius:4px; bord
   #cube { left:7%; right:7% }
   #flip { width:18% }
 }
+
+/* The selected layer keeps its colors. Other stickers recede without losing their hue. */
+#stage svg:has([data-layer]) [data-sticker]:not(:has(+ [data-layer])) { opacity:.48 }
+#stage[data-phase=source] [data-pointer=destination],
+#stage[data-phase=destination] [data-pointer=source] { display:none }
+[data-pointer=source] { filter:hue-rotate(205deg) }
+[data-pointer] [data-watch-cone] { animation:point-in .35s ease-out }
+@keyframes point-in { from { transform:translateY(8px); opacity:.25 } }
+@media(prefers-reduced-motion:reduce) { [data-pointer] [data-watch-cone] { animation:none } }
+.sequence { display:flex; gap:18px; font-size:13px; font-weight:700 }
+.sequence span { opacity:.58 }
+main:has([data-phase=source]) .sequence span:first-child,
+main:has([data-phase=both]) .sequence span:first-child { opacity:1; color:#124591 }
+main:has([data-phase=destination]) .sequence span:last-child,
+main:has([data-phase=both]) .sequence span:last-child { opacity:1; color:#b22031 }
+#turns button { display:grid; grid-template-columns:1fr auto; align-items:center; justify-items:center; height:78px; padding:3px 6px }
+#turns span { width:100%; min-width:0; height:50px }
+#turns span:empty { display:none }
+#turns span:empty + strong,#turns small { grid-column:1/-1 }
+#turns small { letter-spacing:0; font-size:13px }
+#turns strong { min-width:25px }
+@media(max-height:680px) {
+  #turns button { height:68px; padding:1px 4px }
+  #turns span { height:44px }
+  #turns small { font-size:12px }
+}

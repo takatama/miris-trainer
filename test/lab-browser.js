@@ -4,7 +4,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {withBrowser,until} from "./harness/browser.js";
 import {observe} from "./harness/observe.js";
-import {checkFrame,layout,turn} from "./harness/rules.js";
+import {checkFrame,layout,turn,landing} from "./harness/rules.js";
 import {move,followText,explore,textInterface} from "./harness/players.js";
 
 const only=process.argv[2]==="--only" ? process.argv[3] : null;
@@ -20,6 +20,7 @@ if(process.argv[2] && !only) {
   await withBrowser(async ({evaluate,tap,navigate})=>{
     await navigate("lab/","main[data-mode]");
     const before=await observe(evaluate);
+    await tap('[data-face="F"]');
     await tap('[data-move="F"]');
     await until(async()=>!((await observe(evaluate)).busy),"real time turn");
     assert.deepEqual((await observe(evaluate)).board,turn(before.board,"F"));
@@ -59,6 +60,15 @@ async function run(driver) {
         await advance(1,1);
         assert.equal(await visual(),before);
         assert.deepEqual((await inspect()).board,start.board);
+        for(const face of "ULBDRF") {
+          await tap('[data-face="'+face+'"]');
+          const selection=await inspect();
+          assert.equal(selection.selected,face);
+          assert.deepEqual(selection.board,start.board);
+          assert.equal(selection.moves,0);
+          layout(selection,start);
+          assert.ok(selection.previews.every(p=>p.arc===p.move));
+        }
         await tap('[data-move="F"]',4);
         await advance(1,180);
         assert.notEqual(await visual(),before);
@@ -95,9 +105,38 @@ async function run(driver) {
         assert.ok((await inspect()).done);
       }
       if(!only || only==="edge") {
+        for(let seed=0;seed<8;seed++) {
+          const from=await open("edge",seed);
+          const shown=frame=>frame.pointers.filter(p=>p.visible && p.main).map(p=>p.kind);
+          assert.deepEqual(shown(from),["source"]);
+          await advance(1,1499);
+          assert.deepEqual(shown(await inspect()),["source"]);
+          await advance(1,1);
+          const to=await inspect();
+          assert.deepEqual(shown(to),["destination"]);
+          assert.deepEqual(from.board,to.board);
+          assert.equal(to.moves,0);
+          const token=["R","F","L","B"][seed%4]+(seed>=4?"'":"");
+          const target=to.pointers.find(p=>p.kind==="destination").at.split(":")[0];
+          const source=from.pointers.find(p=>p.kind==="source").at.split(":")[0];
+          assert.equal(turn(from.board,token).U[target],"W");
+          assert.equal(landing(source,token),target);
+        }
+        await cdp.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+        const reduced=await open("edge");
+        assert.ok(reduced.pointers.every(p=>p.visible));
+        await advance(1,1600);
+        assert.ok((await inspect()).pointers.every(p=>p.visible));
+        await cdp.send("Emulation.setEmulatedMedia",{features:[]});
         const edge=await open("edge");
         assert.equal(edge.guide,null);
-        await move(driver,"R'");
+        await tap('[data-face="R"]');
+        const selected=await inspect();
+        assert.equal(selected.selected,"R");
+        assert.deepEqual(selected.board,edge.board);
+        assert.deepEqual(selected.pointers,edge.pointers);
+        await tap('[data-move="R\'"]');
+        await advance(6,100);
         assert.equal((await inspect()).done,false);
         await tap("#undo");
         assert.deepEqual((await inspect()).board,edge.board);

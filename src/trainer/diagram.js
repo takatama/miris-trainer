@@ -226,10 +226,32 @@ function destinationCue([x, y], [baseX, baseY], facing, focusCenters, source = f
     </g></g>`;
 }
 
+// Project a quarter or half turn onto the face seen in the miniature.
+// Using the outward normal keeps the winding correct on L, B and D as well.
+function faceArrow(project, camera, token) {
+  const normal = faceNormals[token[0]];
+  if (dot(normal, camera) <= 0) return "";
+  const up = normal[1] ? [0,0,-normal[1]] : [0,1,0];
+  const right = cross(up,normal);
+  const point = angle => project(add(scale(normal,1.49),
+    add(scale(up,1.03*Math.cos(angle)),scale(right,1.03*Math.sin(angle))))).split(",").map(Number);
+  const angle = token.endsWith("2") ? Math.PI : token.endsWith("'") ? -Math.PI/2 : Math.PI/2;
+  const points = Array.from({length:17},(_,i)=>point(angle*i/16));
+  const [x,y] = points.at(-1);
+  const [a,b] = points.at(-3);
+  const heading = Math.atan2(y-b,x-a)*180/Math.PI;
+  const path = "M"+points.join(" L");
+  return `<g aria-hidden="true" data-turn-arc="${token}">
+    <path d="${path}" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round"/>
+    <path d="${path}" fill="none" stroke="#112f31" stroke-width="10" stroke-linecap="round"/>
+    <path transform="translate(${x} ${y}) rotate(${heading})" d="M14 0 L-14 -16 V16 Z" fill="#112f31" stroke="white" stroke-width="4" stroke-linejoin="round"/>
+  </g>`;
+}
+
 export function cubeSvg(cube, {
   view, focus = [], work = [], fixedWork = false, focusStickers = [], destination, blocked, token, fraction = 0, dim = false, shadow = true,
   label = "キューブの立体図", compact = false, showCue = true, tight = false, previewDestination = false, pieceMarks = {}, miniature = false,
-  sourceSticker, shortCues = false,
+  sourceSticker, shortCues = false, selectedFace, lessonPointers = false, turnArc = false,
 } = {}) {
   view = view ?? slotView(work);
   const camera = unit(cameraVector(view));
@@ -279,6 +301,10 @@ export function cubeSvg(cube, {
       const path = plate(project, rotate(stickerCenter), rotate(tangent), rotate(vertical), .406, .068);
       const ring = highlighted || outlined ? ' stroke="#fffdf4" stroke-width="3.5"' : '';
       surface = `<path d="${path}" fill="${fill}"${ring} data-sticker="${pos}:${face}" data-color="${color}"${dimmed ? " data-dimmed" : ""}${focused ? " data-watch-focus" : ""}/>`;
+      if (selectedFace && pos.includes(selectedFace)) {
+        surface += `<path data-layer="${selectedFace}" data-layer-sticker="${pos}:${face}" d="${path}" fill="none" stroke="#faffff" stroke-width="5" pointer-events="none"/>
+          <path d="${path}" fill="none" stroke="#02645c" stroke-width="2.5" pointer-events="none"/>`;
+      }
       if (highlighted || outlined) {
         const inner = plate(project, rotate(stickerCenter), rotate(tangent), rotate(vertical), .394, .052);
         const style = outlined ? ' stroke-width="2.5" stroke-dasharray="5 3" data-work-slot="true"' :
@@ -308,7 +334,7 @@ export function cubeSvg(cube, {
       }
       if (sourceSticker && pieceKey(pos) === pieceKey(sourceSticker[0]) && face === sourceSticker[1]) {
         const tip = rotate(stickerCenter);
-        sourcePointer = [screenPoint(tip),screenPoint(add(tip,scale(outward,.43))),dot(outward,camera)];
+        sourcePointer = [screenPoint(tip),screenPoint(add(tip,scale(outward,lessonPointers ? .74 : .43))),dot(outward,camera)];
       }
     }
     planes.push({ depth: dot(rotate(center), camera), markup: `<path d="${body}" fill="#29302d" stroke="#202924" stroke-width="1"/>${surface}` });
@@ -317,11 +343,16 @@ export function cubeSvg(cube, {
   const shade = shadow && view !== "top" ? '<ellipse cx="180" cy="267" rx="98" ry="12" fill="#40402d" opacity=".08"/><ellipse cx="180" cy="267" rx="73" ry="7" fill="#40402d" opacity=".06"/>' : "";
   const cue = !showCue || !move || fraction ? "" : /^[xyz]/.test(token) && !miniature ?
     regripArrow(project, camera, move, token) : layerCue(cube, project, camera, move, token, miniature);
-  const marker = (landing ? destinationCue(...landing,focusCenters) : "") +
-    (sourcePointer ? destinationCue(...sourcePointer,[],true) : "");
+  function pointer(point, sticker, source) {
+    if (!point) return "";
+    const cue = destinationCue(...point,source ? [] : focusCenters,source);
+    if (!lessonPointers) return cue;
+    return `<g data-pointer="${source ? "source" : "destination"}" data-at="${sticker.join(":")}">${cue}</g>`;
+  }
+  const marker = pointer(landing,destination,false) + pointer(sourcePointer,sourceSticker,true);
   const blockedMark = obstruction ? `<g transform="translate(${obstruction.join(" ")})" data-watch-blocked aria-hidden="true">
     <path d="M-7 -7 L7 7 M7 -7 L-7 7" fill="none" stroke="#fffdf3" stroke-width="8" stroke-linecap="round"/>
     <path d="M-7 -7 L7 7 M7 -7 L-7 7" fill="none" stroke="#b22031" stroke-width="4.5" stroke-linecap="round"/>
   </g>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? ` data-watch-preview="${previewDestination}"` : ""}${landing ? ` data-watch-destination-face="${destination[1]}"` : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${workOutline.join("")}${cue}${marker}${blockedMark}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg"${previewDestination ? ` data-watch-preview="${previewDestination}"` : ""}${landing ? ` data-watch-destination-face="${destination[1]}"` : ""} viewBox="${tight ? "42 18 276 262" : "0 0 360 295"}" role="img" aria-label="${label}">${shade}${planes.map(item => item.markup).join("")}${workOutline.join("")}${cue}${turnArc && token ? faceArrow(project,camera,token) : ""}${marker}${blockedMark}</svg>`;
 }
