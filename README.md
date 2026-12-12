@@ -1,6 +1,6 @@
 # My First Cube Solve
 
-My First Cube Solve は、実物のルービックキューブで初めて全面完成を目指す人のための日本語教材です。Conrad Rider 氏の MirIS メソッドに沿って、基礎知識、右手と左手の基本回転、全7ステップを学べます。考案者に感謝します。本教材は独自制作の非公式日本語ガイドです。 [原典](https://cube.rider.biz/) [考案者の補足](https://www.speedsolving.com/threads/mirrored-inverse-sexy-method-miris.61629/)
+My First Cube Solve は、MirIS メソッドを学ぶタップゲームと日本語教材です。Conrad Rider 氏の MirIS メソッドに沿って、基礎知識、右手と左手の基本回転、全7ステップを学べます。考案者に感謝します。本教材は独自制作の非公式日本語ガイドです。 [原典](https://cube.rider.biz/) [考案者の補足](https://www.speedsolving.com/threads/mirrored-inverse-sexy-method-miris.61629/)
 
 ## 起動と公開
 
@@ -18,7 +18,9 @@ npm run build
 npm run preview
 ```
 
-最初に開く「観戦」では、スクランブルから全面完成までを同じ視点で追えます。「手元で解く」から、キューブの基礎や35の局面例を参照できます。チートシートは教材上部のタブで選び、PNGまたは印刷・PDFとして保存できます。
+最初に開くゲームでは、基本コンボから最後の2コーナーまでをタップ操作で練習できます。メニューからフリー挑戦や既存教材へ移動できます。「観戦」では解き方を通して見られ、「手もとでやる」では35の局面例を参照できます。「手順カード」はPNG、印刷、PDFとして保存できます。
+
+`/ja/?editor=1` でシナリオ・スタジオを開きます。実寸のスマホ枠で動作を試し、局面や文言を編集できます。開発サーバーを localhost で開くと `src/scenarios/campaign.json` に直接保存できます。JSONのインポートとダウンロードは公開版でも利用できます。
 
 ### Cloudflare Pages
 
@@ -38,13 +40,17 @@ npm run preview
 ## 検証
 
 ```sh
+npm run check
 npm test
+npm run harness
 npm run verify:miris -- --count 12000
 npm run miris -- scramble --seed 42
 npm run miris -- solve --seed 42 --json
 ```
 
-ブラウザ検証は、公開用ビルドの配信と Chromium のデバッグポートを用います。実行方法、教材の情報設計、原典との照合、検証結果は [教材の設計・検証記録](docs/trainer.md) を参照してください。回転エンジンとCLIの契約は [解法エンジンの設計](docs/miris-engine.md) にあります。
+`npm run harness` はシナリオの最短タップ数を検証し、Chromiumで375×620と390×844の自動プレイを実行します。Chromiumの実行ファイルは `CHROMIUM` 環境変数で指定できます。
+
+従来教材のブラウザ検証は、公開用ビルドの配信と Chromium のデバッグポートを用います。実行方法、教材の情報設計、原典との照合、検証結果は [教材の設計・検証記録](docs/trainer.md) を参照してください。回転エンジンとCLIの契約は [解法エンジンの設計](docs/miris-engine.md) にあります。
 
 ## 構成
 

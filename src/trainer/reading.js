@@ -1,6 +1,7 @@
 const readings = {
   全面完成: "ぜんめんかんせい", 作業用: "さぎょうよう", 右手前: "みぎてまえ", 左手前: "ひだりてまえ",
   反時計回り: "はんとけいまわり", 時計回り: "とけいまわり", 半回転: "はんかいてん",
+  回避: "かいひ", 回数: "かいすう", 横: "よこ", 色: "いろ", 一致: "いっち",
   回目: "かいめ", 回: "かい",
   白十字: "しろじゅうじ", 黄色十字: "きいろじゅうじ", 黄色: "きいろ", 上段: "じょうだん", 中段: "ちゅうだん", 下段: "げだん",
   上面: "じょうめん", 下面: "かめん", 正面: "しょうめん", 背面: "はいめん", 側面: "そくめん", 右面: "みぎめん", 左面: "ひだりめん",
@@ -22,19 +23,24 @@ const readings = {
   右: "みぎ", 左: "ひだり", 面: "めん", 段: "だん", 手: "て", 奥: "おく", 軸: "じく", 鏡: "かがみ",
 };
 const words = Object.keys(readings).sort((a, b) => b.length - a.length).join("|");
-const tokens = new RegExp(`(?<turn>(?<![0-9０-９])回(?=[さしすせそるっ]))|${words}`, "g");
+const tokens = new RegExp(`(?<colorCount>(?<=[0-9０-９])色)|(?<turn>(?<![0-9０-９])回(?=[さしすせそるっ]))|${words}`, "g");
 const escape = text => text.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
 export function ruby(text, { firstOnly = false, enabled = true } = {}) {
   if (!enabled) return escape(text);
   const seen = firstOnly ? new Set() : null;
-  return escape(text).replace(tokens, (word, turn) => {
-    const reading = turn ? "まわ" : readings[word];
+  let html = "";
+  let end = 0;
+  for (const match of text.matchAll(tokens)) {
+    const word = match[0];
+    const reading = match.groups.colorCount ? "しょく" : match.groups.turn ? "まわ" : readings[word];
     const key = word + reading;
-    if (seen?.has(key)) return word;
+    html += escape(text.slice(end, match.index));
+    html += seen?.has(key) ? word : `<ruby>${word}<rt>${reading}</rt></ruby>`;
     seen?.add(key);
-    return `<ruby>${word}<rt>${reading}</rt></ruby>`;
-  });
+    end = match.index + word.length;
+  }
+  return html + escape(text.slice(end));
 }
 
 let uiOptions;

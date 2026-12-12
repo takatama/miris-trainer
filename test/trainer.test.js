@@ -8,6 +8,28 @@ import { cubeSvg, rotatePoint, slotView, stickerPlacement, teachingViews } from 
 import { moveWords, repetitionFrames } from "../src/trainer/player.js";
 import { ruby } from "../src/trainer/reading.js";
 import { originalUrl } from "../src/trainer/sources.js";
+import { faceAt, prepare, shortest } from "../src/scenarios/model.js";
+
+test("持ち替え後も、同じ色の面を回すと同じクエストのゴールになる", () => {
+  const setup = {inverseMoves:["R","x2"]};
+  const controls = ["U","U'","R","R'"];
+  for (const id of ["state","pieces"]) {
+    const quest = {setup, controls, mechanic:"mission", guard:{id:"none"},
+      goal:{id,params:{moves:["R"],positions:["UR"]}}};
+    const board = prepare(quest);
+    const gripped = board.cube.turn("y'");
+    const move = faceAt(board.cube,gripped,"R");
+    assert.notEqual(move,"R");
+    assert.equal(board.keeps(gripped),false);
+    assert.equal(board.keeps(gripped.turn(move)),true);
+    assert.deepEqual(shortest(quest,board,gripped,1,[move]),[move]);
+  }
+  const quest = {setup, controls, mechanic:"mission", guard:{id:"none"},
+    goal:{id:"front-center",params:{moves:["y'"]}}};
+  const board = prepare(quest);
+  assert.equal(board.keeps(board.cube),false);
+  assert.equal(board.keeps(board.cube.turn("y'")),true);
+});
 
 test("35の教材例は合法な履歴由来で前後の状態・注目ピース・適用ルールを再現する", () => {
   const scenarios = course.flatMap(chapter => chapter.cases);

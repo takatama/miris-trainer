@@ -1,0 +1,2766 @@
+{
+  "version": 1,
+  "chapters": [
+    {
+      "id": 0,
+      "title": "キューブを見てみよう",
+      "intro": "センター・辺・角を見つけたら、1面を動かし、キューブの向きも変えてみましょう。",
+      "quests": [
+        {
+          "id": "spot-center",
+          "chapterId": 0,
+          "title": "真ん中の1色",
+          "mechanic": "spot",
+          "setup": {
+            "inverseMoves": [
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": true,
+            "destinationCueMode": "never"
+          },
+          "controls": [],
+          "macroMode": "locked",
+          "goal": {
+            "id": "sticker",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "見本と同じ、手前の青いセンターを見つけよう。",
+            "tip": "センターは1色のピース。面だけを回してもセンターの場所は変わりません。キューブをドラッグして、裏のセンターも見てみましょう。",
+            "success": "青いセンターを見つけたね！",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "targetStickers": [
+            "F:F"
+          ],
+          "goalPreview": {
+            "view": "front",
+            "label": "センター",
+            "stickers": [
+              "F:F"
+            ]
+          },
+          "intro": "センターは各面の真ん中にある1色のピースです。面を回してもほかの面には移りません。ドラッグでのぞき見すると、指を離したときに元の視点へ戻ります。"
+        },
+        {
+          "id": "spot-edge",
+          "chapterId": 0,
+          "title": "2色の辺を1つ見つける",
+          "mechanic": "spot",
+          "setup": {
+            "inverseMoves": [
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": true,
+            "destinationCueMode": "never"
+          },
+          "controls": [],
+          "macroMode": "locked",
+          "goal": {
+            "id": "sticker",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "黄色と青は、見本にある1個の辺（エッジ）の2面。どちらか1枚を見つけよう。",
+            "tip": "黄色と青のシールは、キューブの上と横に面をまたいで並ぶ、同じ1つのピースです。2枚のうち片方をタップすればクリアです。",
+            "success": "見つけたね！ 黄色と青の2枚で、辺が1つだよ。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "targetStickers": [
+            "UF:U",
+            "UF:F"
+          ],
+          "goalPreview": {
+            "view": "front",
+            "label": "見つけた辺",
+            "stickers": [
+              "UF:U",
+              "UF:F"
+            ]
+          }
+        },
+        {
+          "id": "spot-corner",
+          "chapterId": 0,
+          "title": "3色の角を見つける",
+          "mechanic": "spot",
+          "setup": {
+            "inverseMoves": [
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": true,
+            "destinationCueMode": "never"
+          },
+          "controls": [],
+          "macroMode": "locked",
+          "goal": {
+            "id": "sticker",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "見本の黄色・青・赤は、同じ角の3面。どれか1枚を見つけよう。",
+            "tip": "角には3色あります。ドラッグで少しのぞいて、3つのシールがひとつの角でつながっているところを見てみましょう。",
+            "success": "見つけたね。3色で角が1つだよ！",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "targetStickers": [
+            "UFR:U",
+            "UFR:F",
+            "UFR:R"
+          ],
+          "goalPreview": {
+            "view": "front",
+            "label": "見つけた角",
+            "stickers": [
+              "UFR:U",
+              "UFR:F",
+              "UFR:R"
+            ]
+          }
+        },
+        {
+          "id": "warmup-turn",
+          "chapterId": 0,
+          "stage": "A",
+          "title": "上の辺をひとつ合わせる",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "U",
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": true,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "R",
+            "R'"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "UF"
+              ],
+              "moves": [
+                "U"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "青と黄色の辺"
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "青と黄色の辺が、青いセンターの真上に来ると見本と同じになるよ。",
+            "tip": "上段の2つのボタンの絵を見比べよう。センターはそのままで、上段のピースだけが動くよ。",
+            "success": "辺がそろったね。センターは同じ場所のまま！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "warmup-regrip",
+          "chapterId": 0,
+          "title": "となりの色を正面に",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "y",
+            "y'"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "front-center",
+            "params": {
+              "moves": [
+                "y'"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "正面のセンター",
+            "stickers": [
+              "F:F"
+            ]
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "見本と同じ色のセンターを正面に迎えよう。そろっている面の色はそのままだよ。",
+            "tip": "ドラッグしてとなりの色を探そう。指を離すと見ていた向きへ戻るよ。キューブの左右の曲がった矢印なら、キューブ全体の向きを変えられるよ。",
+            "success": "センターの色が変わったね。キューブ全体を持ち替えられたよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "title": "デイジー",
+      "intro": "黄色のセンターを中心に、白いエッジが4枚並ぶとデイジーです。角の白は花びらに数えません。",
+      "quests": [
+        {
+          "id": "lesson-1-a",
+          "chapterId": 1,
+          "stage": "A",
+          "title": "最後の花びら",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "daisy",
+              "rule": "lift",
+              "occurrence": 2
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never",
+            "sourceSticker": "FR:F"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "F",
+            "F'",
+            "R",
+            "R'"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "daisy",
+            "params": {}
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "花びら"
+          },
+          "guard": {
+            "id": "petals",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "あと1枚でデイジー。白いエッジが黄色センターの周りに4枚並ぶ形にしよう。",
+            "tip": "右面にある白いエッジの、上にある空き場所を見ましょう。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-1-b",
+          "chapterId": 1,
+          "stage": "B",
+          "title": "花びらの空き場所",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "y'",
+              "B'",
+              "x2",
+              "D2",
+              "F'",
+              "L",
+              "B2",
+              "U'",
+              "L",
+              "R'",
+              "F'",
+              "U'",
+              "F",
+              "U",
+              "D2",
+              "R'",
+              "F'",
+              "B'",
+              "F'",
+              "B'",
+              "U",
+              "D2",
+              "F2",
+              "L2",
+              "B",
+              "L2",
+              "D2",
+              "R'"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never",
+            "sourceSticker": "FR:F"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "F",
+            "F'",
+            "R",
+            "R'"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "UF",
+                "UR"
+              ],
+              "moves": [
+                "U",
+                "R"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "花びら",
+            "stickers": [
+              "U:U",
+              "UF:U",
+              "UR:U"
+            ]
+          },
+          "guard": {
+            "id": "petals",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "白いエッジをもう1枚、黄色センターの隣へ。上にある花びらも残った形を目指そう。",
+            "tip": "行き先に花びらが重なるなら、上段で空き場所を作ってから側面の白を上げます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-1-c",
+          "chapterId": 1,
+          "stage": "C",
+          "title": "横を向いた白",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 4,
+              "step": "daisy",
+              "rule": "lower-flipped-top",
+              "count": 2
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never",
+            "sourceSticker": "UF:F"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "F",
+            "F'",
+            "R",
+            "R'"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "daisy",
+            "params": {}
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "花びら"
+          },
+          "guard": {
+            "id": "petals",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "上段にあるのに白が横を向いているエッジがあるよ。その白も上を向いたデイジーにしよう。",
+            "tip": "横向きの白を一度中段へ出すと、花びらとして入れる向きを選べます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-1-d",
+          "chapterId": 1,
+          "stage": "D",
+          "title": "花びらを4枚集める",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "U'",
+              "D'",
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "hint",
+            "destinationSticker": "UF:U"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "F2",
+            "R2",
+            "B2",
+            "L2"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "daisy",
+            "params": {
+              "moves": [
+                "F2",
+                "R2",
+                "B2",
+                "L2"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "花びら"
+          },
+          "guard": {
+            "id": "petals",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "黄色のセンターを、上を向いた白いエッジ4枚で囲もう。白い角は花びらに数えないよ。",
+            "tip": "下の段にある白い辺を見つけよう。その面を半回転すると、下の白が黄色センターのとなりへ移るよ。横の色の順番は自由だよ。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "白十字",
+      "intro": "底に白い十字を作ります。横の色もそれぞれのセンターと合ったとき、白十字の完成です。",
+      "quests": [
+        {
+          "id": "lesson-2-a",
+          "chapterId": 2,
+          "stage": "A",
+          "title": "最後の白十字の辺",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "white-cross",
+              "rule": "match-and-drop",
+              "occurrence": 3,
+              "skipTaps": 1
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "L2",
+            "F2",
+            "R2"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "white-cross",
+            "params": {
+              "moves": [
+                "L2"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "bottomLeft",
+            "label": "白十字"
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "底の白十字はあと1枚。残った白い辺も、横の色がセンターと合う場所に収めよう。",
+            "tip": "すでに横の2色が合っているなら、その面を半回転すると花びらが下に移ります。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-2-b",
+          "chapterId": 2,
+          "stage": "B",
+          "title": "色が合う場所",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "y2",
+              "F2",
+              "R'",
+              "R'",
+              "U2",
+              "F'",
+              "F'",
+              "B'",
+              "U'",
+              "B'",
+              "x2",
+              "D2",
+              "F'",
+              "L",
+              "B2",
+              "U'",
+              "L",
+              "R'",
+              "F'",
+              "U'",
+              "F",
+              "U",
+              "D2",
+              "R'",
+              "F'",
+              "B'",
+              "F'",
+              "B'",
+              "U",
+              "D2",
+              "F2",
+              "L2",
+              "B",
+              "L2",
+              "D2",
+              "R'"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": true,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "F",
+            "F'",
+            "F2",
+            "R2"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "DF",
+                "F"
+              ],
+              "moves": [
+                "U'",
+                "F2"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "白十字"
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "上の花びら1枚を、白センターの隣に収めよう。辺の横の色も隣のセンターと同じにしよう。",
+            "tip": "まず、上段で花びらの横の色をセンターに合わせよう。その面を半回転すると、横の色が合ったまま花びらが底へ移るよ。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          },
+          "guide": {
+            "slots": [],
+            "text": "印の白い辺の横の色を見よう。同じ色のセンターの真上へ移したら、手前の面を半回転。合った横の色を残したまま、白が下に収まるよ。"
+          }
+        },
+        {
+          "id": "cross-choice",
+          "chapterId": 2,
+          "title": "色をそろえる操作",
+          "mechanic": "choice",
+          "setup": {
+            "inverseMoves": [
+              "y2",
+              "F2",
+              "R'",
+              "R'",
+              "U2",
+              "F'",
+              "F'",
+              "B'",
+              "U'",
+              "B'",
+              "x2",
+              "D2",
+              "F'",
+              "L",
+              "B2",
+              "U'",
+              "L",
+              "R'",
+              "F'",
+              "U'",
+              "F",
+              "U",
+              "D2",
+              "R'",
+              "F'",
+              "B'",
+              "F'",
+              "B'",
+              "U",
+              "D2",
+              "F2",
+              "L2",
+              "B",
+              "L2",
+              "D2",
+              "R'"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [],
+          "macroMode": "locked",
+          "goal": {
+            "id": "choice",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "横の色がそろっていない花びらだよ。白十字に収める前は、どんな形がいいかな？",
+            "tip": "白い辺の横の色がセンターと合う位置を見つけよう。合ってから下ろすと、白十字の横の色もそろうよ。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "choices": [
+            {
+              "label": "横の色から合わせる",
+              "correct": true,
+              "moves": [
+                "U'"
+              ]
+            },
+            {
+              "label": "先に手前を半回転",
+              "correct": false,
+              "moves": [
+                "F2"
+              ]
+            }
+          ],
+          "goalPreview": {
+            "view": "front",
+            "label": "色合わせ",
+            "stickers": [
+              "F:F",
+              "UF:F",
+              "UF:U"
+            ]
+          }
+        },
+        {
+          "id": "lesson-2-c",
+          "chapterId": 2,
+          "stage": "C",
+          "title": "2枚の行き先",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "white-cross",
+              "rule": "match-and-drop",
+              "occurrence": 2,
+              "count": 2
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "B2",
+            "F2",
+            "R2"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "white-cross",
+            "params": {
+              "moves": [
+                "B2",
+                "U'",
+                "F2"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "bottomBack",
+            "label": "白十字"
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "残る白い辺は2枚。底に白十字を作り、どちらの辺も横の色をセンターとそろえよう。",
+            "tip": "白い辺の横がセンターと合ったら、その面を半回転。たとえば手前なら、Fは90度、F2は180度。上の白を真下へ運ぶときはF2だよ。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-2-d",
+          "chapterId": 2,
+          "stage": "D",
+          "title": "白十字を完成",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "white-cross",
+              "rule": "match-and-drop",
+              "count": 4
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "hint",
+            "destinationSticker": "DF:D"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "F2",
+            "B2",
+            "L2",
+            "R2"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "white-cross",
+            "params": {
+              "moves": [
+                "F2",
+                "U'",
+                "B2",
+                "L2",
+                "U'",
+                "R2"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "白十字"
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "花びらを白センターの周りに集め、底に白十字を作ろう。横の色も4面すべて合うのが完成だよ。",
+            "tip": "花びらの横の色を見ましょう。センターと合った面が、白十字の辺を下ろす面です。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "魔法の4手と3つのスロット",
+      "intro": "白十字を土台に、角と辺を組にして入れます。左右の4手を練習し、白十字の周りに3組そろえましょう。",
+      "quests": [
+        {
+          "id": "combo-right",
+          "chapterId": 3,
+          "title": "右の4手（IS）",
+          "mechanic": "combo",
+          "setup": {
+            "inverseMoves": [
+              "U",
+              "R",
+              "U'",
+              "R'",
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "R",
+            "U'",
+            "R'"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "combo",
+            "params": {
+              "macro": "IS",
+              "repeats": 1
+            }
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "白い角を右手前下に入れる4手をISと呼ぶよ。光る順に1回、指で試そう。",
+            "tip": "「U → R → U' → R'」で右の4手。白いシールが手前を向いたこの角が、右手前下に収まります。",
+            "success": "右の4手を1セット完了。白い角が右手前下に入ったよ！",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "右の4手",
+            "stickers": [
+              "DFR:D",
+              "DFR:F",
+              "DFR:R"
+            ]
+          },
+          "demo": {
+            "inverseMoves": [
+              "U",
+              "R",
+              "U'",
+              "R'",
+              "x2"
+            ],
+            "moves": [
+              "U",
+              "R",
+              "U'",
+              "R'"
+            ],
+            "text": "右の4手は「IS（アイエス）」。印の角が右手前下に入るところを見てから、4手を1回試しましょう。"
+          },
+          "guide": {
+            "text": "右の4手は「IS（アイエス）」。印の角が右手前下に入るところを見てから、4手を1回試しましょう。",
+            "slots": [
+              "DFR"
+            ]
+          }
+        },
+        {
+          "id": "combo-left",
+          "chapterId": 3,
+          "title": "左の4手（MirIS）",
+          "mechanic": "combo",
+          "setup": {
+            "inverseMoves": [
+              "y",
+              "U'",
+              "L'",
+              "U",
+              "L",
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "FR",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U'",
+            "F'",
+            "U",
+            "F"
+          ],
+          "macroMode": "locked",
+          "goal": {
+            "id": "combo",
+            "params": {
+              "macro": "MIRIS",
+              "repeats": 1
+            }
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "左の4手はMirIS。見本のように、正面寄りの継ぎ目に白い角を収める形を試そう。",
+            "tip": "左だった面を最初から手前に持ち替えた盤面です。この向きでは U' → F' → U → F が左の4手と同じ動き。青いセンターは右に見えます。",
+            "success": "左の4手を1セット完了。白い角が左手前下に入ったよ！",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "goalPreview": {
+            "view": "bottomLeft",
+            "label": "左の4手",
+            "stickers": [
+              "DFR:D",
+              "DFR:F",
+              "DFR:R"
+            ]
+          },
+          "demo": {
+            "inverseMoves": [
+              "y",
+              "U'",
+              "L'",
+              "U",
+              "L",
+              "x2"
+            ],
+            "moves": [
+              "U'",
+              "F'",
+              "U",
+              "F"
+            ],
+            "text": "左のスロットを見やすいように、キューブを左側から見る向きに持ち替えてあります。この向きでは、元の左面が手前の面です。"
+          },
+          "guide": {
+            "text": "左のスロットを見やすいように、キューブを左側から見る向きに持ち替えてあります。この向きでは、元の左面が手前の面です。",
+            "slots": [
+              "DFR"
+            ]
+          },
+          "macroGrip": "y'"
+        },
+        {
+          "id": "slot-first",
+          "chapterId": 3,
+          "title": "ISをまとめて使う",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "U",
+              "R",
+              "U'",
+              "R'",
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": true,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "IS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "DFR"
+              ],
+              "moves": [
+                "U",
+                "R",
+                "U'",
+                "R'"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "入った角"
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "白い角を青いセンターの右手前下に収めよう。見本で角が入る位置を確かめよう。",
+            "tip": "右の4手「IS」が1タップにまとまったよ。青いセンターの右手前下に角が入るのを見よう。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          },
+          "guide": {
+            "text": "右の4手「IS」が1タップにまとまったよ。青いセンターの右手前下に角が入るのを見よう。",
+            "slots": [
+              "DFR"
+            ]
+          }
+        },
+        {
+          "id": "slot-pair-right",
+          "chapterId": 3,
+          "title": "辺と白い角でペアを作る",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "L2",
+              "B2",
+              "R2",
+              "F2",
+              "Dw",
+              "L'",
+              "L'",
+              "R",
+              "U'",
+              "B'",
+              "U'",
+              "F'",
+              "B'",
+              "x2",
+              "U",
+              "F2",
+              "D",
+              "F2",
+              "U2",
+              "F2",
+              "B'",
+              "D2",
+              "L2",
+              "R'",
+              "B",
+              "F'",
+              "D",
+              "B",
+              "D'",
+              "L",
+              "U2",
+              "R'",
+              "D'",
+              "L'",
+              "R'",
+              "U2",
+              "F2",
+              "R'",
+              "F",
+              "y'"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "UF",
+                "UFR"
+              ],
+              "moves": [
+                "U'",
+                "U",
+                "R",
+                "U'",
+                "R'"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "ペアのピース"
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "白い角と、青・赤の辺を上段で並ぶペアにしよう。まず、辺とセンターの横の色を見比べよう。",
+            "tip": "青・赤の辺の横の青を、上段だけで青いセンターの真上に合わせます。白い角が右手前下にあるので、右の4手を使うと2つが上段で並びます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          },
+          "guide": {
+            "text": "辺の青を青いセンターに合わせます。次に、そのセンターから白い角が右か左かを見ます。右側ならISでペアになります。",
+            "slots": [
+              "DFR"
+            ],
+            "underside": true,
+            "quiz": [
+              {
+                "prompt": "青・赤の辺は、どこにそろえると青い角と組にできる？",
+                "options": [
+                  "青いセンターの真上",
+                  "赤いセンターの真上"
+                ],
+                "answer": 0,
+                "tip": "横を向いた青いシールを見てみよう。同じ青のセンターが目印だよ。"
+              },
+              {
+                "prompt": "青が合ったね。白い角は青いセンターの右。どちらの4手を使う？",
+                "options": [
+                  "右の4手（IS）",
+                  "左の4手（MirIS）"
+                ],
+                "answer": 0,
+                "tip": "辺が合ったセンターを基準に、白い角が下のどちら側にいるか見てみよう。"
+              }
+            ]
+          }
+        },
+        {
+          "id": "slot-pair-left",
+          "chapterId": 3,
+          "title": "左手前のペアを作る",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "y",
+              "U",
+              "y'",
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "y",
+              "U'",
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "y",
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "y2",
+              "L'",
+              "U'",
+              "L",
+              "U",
+              "y'",
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "U",
+              "R",
+              "U",
+              "R'",
+              "U'",
+              "L2",
+              "B2",
+              "R2",
+              "F2",
+              "Dw",
+              "L'",
+              "L'",
+              "R",
+              "U'",
+              "B'",
+              "U'",
+              "F'",
+              "B'",
+              "x2",
+              "U",
+              "F2",
+              "D",
+              "F2",
+              "U2",
+              "F2",
+              "B'",
+              "D2",
+              "L2",
+              "R'",
+              "B",
+              "F'",
+              "D",
+              "B",
+              "D'",
+              "L",
+              "U2",
+              "R'",
+              "D'",
+              "L'",
+              "R'",
+              "U2",
+              "F2",
+              "R'",
+              "F",
+              "y"
+            ]
+          },
+          "camera": {
+            "view": "FR",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "UR",
+                "UFR"
+              ],
+              "moves": [
+                "U'",
+                "U'",
+                "F'",
+                "U",
+                "F"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "FR",
+            "label": "ペアのピース"
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "青・オレンジの辺と白い角を上段でペアにしよう。青いセンターは右に見え、白い角は手前の継ぎ目の下にいるよ。",
+            "tip": "まず、青・オレンジの辺を右に見える青いセンターの真上へ。この持ち方では、青から見て左にいる角には、手前の面を使うMirISを使うよ。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          },
+          "guide": {
+            "text": "左のスロットが手前に来るように持ち替えた盤面です。辺を青いセンターにそろえ、青いセンターから見て左の角とペアにします。",
+            "slots": [
+              "DFR"
+            ],
+            "underside": true,
+            "quiz": [
+              {
+                "prompt": "横が青い辺はどのセンターの真上へ？",
+                "options": [
+                  "手前のオレンジ",
+                  "右に見える青"
+                ],
+                "answer": 1,
+                "tip": "辺の外側に見える青と、同じ色のセンターを探そう。"
+              },
+              {
+                "prompt": "そろえた青を基準にすると、白い角は左側。どちらの4手？",
+                "options": [
+                  "右の4手（IS）",
+                  "左の4手（MirIS）"
+                ],
+                "answer": 1,
+                "tip": "画面の真ん中を基準にせず、辺をそろえた青のセンターの右か左かを見よう。"
+              }
+            ]
+          },
+          "macroGrip": "y'"
+        },
+        {
+          "id": "slot-corners",
+          "chapterId": 3,
+          "title": "右と左に白い角を入れる",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "U",
+              "R",
+              "U'",
+              "R'",
+              "U'",
+              "U'",
+              "L'",
+              "U",
+              "L",
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "hint",
+            "destinationSticker": "DFR:F"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "moves": [
+                "U",
+                "R",
+                "U'",
+                "R'",
+                "U'",
+                "U'",
+                "L'",
+                "U",
+                "L"
+              ],
+              "positions": [
+                "DFR",
+                "DLF"
+              ]
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "入った角"
+          },
+          "guard": {
+            "id": "white-cross",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "青を正面にして、白い角を右手前下と左手前下に1つずつ入れよう。角の横2色と、入れ先のセンターが目印だよ。",
+            "tip": "右の角を入れたら、左に入れる角に注目します。上段でその角を左手前の真上に合わせ、左の4手を使います。青を正面に戻すと、見本と比べやすいよ。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          },
+          "guide": {
+            "text": "点線の入れ先は右手前下と左手前下にあります。青いセンターが入れ先を探す目印です。まず右の角がおさまるところを見て、残りの左の角も横2色を頼りに入れましょう。",
+            "slots": [
+              "DFR",
+              "DLF"
+            ],
+            "taps": 1
+          }
+        },
+        {
+          "id": "lesson-3-a",
+          "chapterId": 3,
+          "stage": "A",
+          "title": "最後のペアの入れ先",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-slots",
+              "rule": "insert-pair-right",
+              "occurrence": 1,
+              "count": 2,
+              "skipTaps": 1
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": true,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "three-slots",
+            "params": {
+              "work": "GR"
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "白いペア"
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "実線の上段ペアを、横2色が同じセンターの間に入れよう。点線の作業スロットは次の工程に残そう。",
+            "tip": "白十字の周りに3組入ります。点線で示した残り1組分は作業スロットと呼び、後の工程でピースを動かす場所として使うよ。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          },
+          "guide": {
+            "slots": [],
+            "pair": true,
+            "text": "実線で囲んだ上段の辺と角が、入れるペア。入れ先はペアと同じ横2色の間だよ。点線は残す作業スロットで、この先も使うので空けておくよ。"
+          }
+        },
+        {
+          "id": "lesson-3-b",
+          "chapterId": 3,
+          "stage": "B",
+          "title": "ペアとセンター",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-slots",
+              "rule": "insert-pair-right"
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y",
+            "y'",
+            "IS",
+            "MIRIS",
+            "U",
+            "U'"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "DFR",
+                "FR"
+              ],
+              "work": "GO"
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "白いペア"
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "上でつながった白いペアの行き先を見つけよう。角とエッジを同じ2色のセンターの間に収めたいよ。",
+            "tip": "ペアの白を手前にしたときに入れ先が右なら、右の4手を選びます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-3-c",
+          "chapterId": 3,
+          "stage": "C",
+          "title": "ペアの向きを見極める",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 0,
+              "step": "three-slots",
+              "rule": "pair-left",
+              "occurrence": 1,
+              "count": 3
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y",
+            "y'",
+            "IS",
+            "MIRIS",
+            "U",
+            "U'"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "three-slots",
+            "params": {
+              "work": "BR"
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "白いペア"
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "右と左、どちら側が入れ先に見える？ 白い角だけでなく、横のエッジもそろった3組目を作ろう。",
+            "tip": "上段で角とエッジが隣り合ったら、白を手前にして左右を見分けます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-3-d",
+          "chapterId": 3,
+          "stage": "D",
+          "title": "3組の作業と1か所の余白",
+          "mechanic": "mission",
+          "setup": {
+            "inverseMoves": [
+              "U",
+              "R",
+              "U'",
+              "R'",
+              "y",
+              "U",
+              "R",
+              "U'",
+              "R'",
+              "y",
+              "U",
+              "R",
+              "U'",
+              "R'",
+              "x2"
+            ]
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "hint",
+            "destinationSticker": "DFR:D"
+          },
+          "controls": [
+            "y",
+            "y'",
+            "U",
+            "U'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "three-slots",
+            "params": {
+              "moves": [
+                "U",
+                "R",
+                "U'",
+                "R'",
+                "y",
+                "U",
+                "R",
+                "U'",
+                "R'",
+                "y",
+                "U",
+                "R",
+                "U'",
+                "R'"
+              ],
+              "work": "GR"
+            }
+          },
+          "goalPreview": {
+            "view": "bottomRight",
+            "label": "白いペア"
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "白十字の周りに角とエッジのペアを3組そろえよう。見本で灰色の場所は次の章で使う作業場所だよ。",
+            "tip": "ペアの行き先は側面のセンター2色で決まります。下の白十字も確認しましょう。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "黄色十字",
+      "intro": "上の黄色センターを4枚の黄色いエッジで囲みます。白十字と、作業場所以外のペアはそろったままにします。",
+      "quests": [
+        {
+          "id": "lesson-4-a",
+          "chapterId": 4,
+          "stage": "A",
+          "title": "黄色十字の最後の辺",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "yellow-cross",
+              "rule": "feed-right-with-space",
+              "skipTaps": 2
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "yellow-cross",
+            "params": {
+              "work": "GR"
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "黄色の辺"
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "黄色センターの隣で、1枚だけ違う色の辺があるよ。最後の黄色い辺も上を向いた十字にしよう。",
+            "tip": "作業用のスロットの黄色を手前に見て、入れ先の左右で4手を選びます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-4-b",
+          "chapterId": 4,
+          "stage": "B",
+          "title": "作業場所から上段へ",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 0,
+              "step": "yellow-cross",
+              "rule": "feed-right"
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y",
+            "y'",
+            "IS",
+            "MIRIS",
+            "U",
+            "U'"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "UR",
+                "UF"
+              ],
+              "work": "BR"
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "黄色の辺"
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "作業場所に入っている黄色を見つけよう。見本のように、その黄色が上を向き、隣の辺も見本の色になる形にしたいよ。",
+            "tip": "黄色のシールを手前にすると、右・左の4手を判断できます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-4-c",
+          "chapterId": 4,
+          "stage": "C",
+          "title": "黄色の辺がいる場所",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "yellow-cross",
+              "rule": "feed-right-with-space"
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "y",
+            "y'",
+            "U",
+            "U'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "yellow-cross",
+            "params": {
+              "work": "GR"
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "黄色の辺"
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "上向きの黄色がある場所と、まだ空いている場所を見比べよう。全部の黄色い辺が上を向くのがゴール。",
+            "tip": "移したい場所に黄色があるときは、上段で空きを作ってから作業場所のエッジを出します。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-4-d",
+          "chapterId": 4,
+          "stage": "D",
+          "title": "黄色の十字を一から作る",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 0,
+              "step": "yellow-cross",
+              "rule": "feed-right",
+              "count": 4
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "hint",
+            "destinationSticker": "UR:U"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "y",
+            "y'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "yellow-cross",
+            "params": {
+              "work": "BR"
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "黄色の辺"
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "作業場所を使い、黄色センターの周りに上向きの黄色を4枚集めよう。底の白十字と3組のペアも残そう。",
+            "tip": "どの黄色いエッジが上を向いているか、作業場所に何色のエッジが入っているかを確かめます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "黄色十字の色合わせ",
+      "intro": "上の黄色い十字はそのままに、エッジの横の色を側面のセンターと合わせます。手前と裏の両方を見てみましょう。",
+      "quests": [
+        {
+          "id": "lesson-5-a",
+          "chapterId": 5,
+          "stage": "A",
+          "title": "手前の横の色",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "yellow-alignment",
+              "rule": "align-top"
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "UF"
+              ],
+              "work": "GR"
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "横の色"
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "黄色十字の手前に注目。見本のように、エッジの横の色と正面のセンターを合わせよう。",
+            "tip": "上段を動かすと、十字の形を変えずに横の色を合わせられます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-5-b",
+          "chapterId": 5,
+          "stage": "B",
+          "title": "対向する色の交換",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 3,
+              "step": "yellow-alignment",
+              "rule": "exchange-opposite"
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "UF",
+                "UR",
+                "UB",
+                "UL"
+              ],
+              "work": "GR"
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "横の色"
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "横色の合う2枚が向かい合っているよ。見本では、次にそろえたい2枚が隣り合う位置関係になるよ。",
+            "tip": "向かい合う2枚は移さず、右の4手の間に上段を1回動かす形で交換できます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "align-choice",
+          "chapterId": 5,
+          "title": "隣り合う2枚",
+          "mechanic": "choice",
+          "setup": {
+            "history": {
+              "seed": 0,
+              "step": "yellow-alignment",
+              "rule": "exchange-adjacent",
+              "occurrence": 0,
+              "count": 1,
+              "yOffset": 0,
+              "randomColor": false
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [],
+          "macroMode": "locked",
+          "goal": {
+            "id": "choice",
+            "params": {}
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "横の色が合う2枚が隣り合っているよ。どの作戦なら、黄色十字の横色もそろう形に近づくかな？",
+            "tip": "合う2枚を上段の左と奥へ。右の4手の間に上段を1回回すよ。",
+            "success": "クリア！ 次のクエストに進もう。",
+            "guardTriggered": "そろえた場所が崩れたよ。1手戻そう。"
+          },
+          "choices": [
+            {
+              "label": "右の4手を1回",
+              "correct": false,
+              "moves": [
+                "U",
+                "R",
+                "U'",
+                "R'"
+              ]
+            },
+            {
+              "label": "上段を半回転",
+              "correct": false,
+              "moves": [
+                "U2"
+              ]
+            },
+            {
+              "label": "右4手・上・右4手",
+              "correct": true,
+              "moves": [
+                "U2",
+                "U",
+                "R",
+                "U'",
+                "R'",
+                "U",
+                "U",
+                "R",
+                "U'",
+                "R'"
+              ]
+            }
+          ],
+          "goalPreview": {
+            "view": "front",
+            "label": "横の色が合う辺",
+            "stickers": [
+              "UF:F",
+              "UR:R",
+              "F:F",
+              "R:R",
+              "UF:U",
+              "UR:U",
+              "U:U"
+            ]
+          }
+        },
+        {
+          "id": "lesson-5-c",
+          "chapterId": 5,
+          "stage": "C",
+          "title": "隣り合う色を見分ける",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 0,
+              "step": "yellow-alignment",
+              "rule": "exchange-adjacent"
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "U2",
+            "IS",
+            "MIRIS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "UF",
+                "UR",
+                "UB",
+                "UL"
+              ],
+              "work": "BR"
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "横の色",
+            "stickers": [
+              "UF:F",
+              "UR:R",
+              "UB:B",
+              "UL:L",
+              "F:F",
+              "R:R",
+              "B:B",
+              "L:L"
+            ]
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "側面を見比べて、横の色が合う2枚を見つけよう。エッジだけの並びが見本と同じ位置関係になるのがゴール。",
+            "tip": "隣り合う2枚を上段の左と奥に置くと、右の4手を使って残りのエッジを交換できます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-5-d",
+          "chapterId": 5,
+          "stage": "D",
+          "title": "4面の横色をそろえる",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 0,
+              "step": "yellow-alignment",
+              "rule": "exchange-adjacent",
+              "count": 2
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": true,
+            "showFocus": false,
+            "destinationCueMode": "hint",
+            "destinationSticker": "UF:F"
+          },
+          "controls": [
+            "U",
+            "U'",
+            "U2",
+            "IS",
+            "MIRIS",
+            "F"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "yellow-alignment",
+            "params": {
+              "work": "BR"
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "横の色"
+          },
+          "guard": {
+            "id": "three-slots",
+            "reassuranceGauge": false
+          },
+          "copy": {
+            "prompt": "黄色の十字を保ち、側面4色をセンターと合わせよう。見えない裏側も同じようにそろえるよ。",
+            "tip": "まず合う2枚が隣か対向か確認。入れ替えたあとは上段の位置を合わせ直します。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "さらに3つのコーナー",
+      "intro": "エッジを全部そろえたまま、コーナーを6個までそろえます。途中で上段や側面が崩れても、最後に色が戻ります。",
+      "quests": [
+        {
+          "id": "lesson-6-a",
+          "chapterId": 6,
+          "stage": "A",
+          "title": "右手前下の黄色い角",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 2,
+              "step": "three-more-corners",
+              "rule": "place-yellow-1",
+              "skipTaps": 1
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "D",
+            "D'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "DFR"
+              ],
+              "work": "BR"
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "そろった角"
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "右手前下の角を見本と見比べよう。白を上にしたまま、黄色い角の向きと側面2色をそろえよう。",
+            "tip": "行き先が右手前下に合っている例です。右の4手が終わったところで色を確認しましょう。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-6-b",
+          "chapterId": 6,
+          "stage": "B",
+          "title": "上段に黄色の角を出す",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 3,
+              "step": "three-more-corners",
+              "rule": "fetch-yellow"
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "D",
+            "D'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "UFR"
+              ],
+              "work": "GR"
+            }
+          },
+          "goalPreview": {
+            "view": "front",
+            "label": "そろった角"
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "下にある黄色い角を、右手前の上段に出そう。見本のように、横の2色が見える向きが目印だよ。",
+            "tip": "下段の未完成の角が右手前下に来ると、右の4手で上に取り出せます。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-6-c",
+          "chapterId": 6,
+          "stage": "C",
+          "title": "黄色い角の向き",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "three-more-corners",
+              "rule": "place-yellow-3"
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "D",
+            "D'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "DFR"
+              ],
+              "work": "GR"
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "そろった角"
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "右手前下で、黄色い角の位置と色が見本と一致する形を目指そう。作業の途中では周りの色も動くよ。",
+            "tip": "同じ4手をセットで繰り返し、角の向きを確かめます。この例では3セットです。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-6-d",
+          "chapterId": 6,
+          "stage": "D",
+          "title": "6個の角とエッジの復元",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 26,
+              "step": "three-more-corners",
+              "rule": "fetch-yellow",
+              "count": 6
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "hint",
+            "destinationSticker": "DFR:D"
+          },
+          "controls": [
+            "D",
+            "D'",
+            "D2",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "three-more-corners",
+            "params": {
+              "work": "GR"
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "そろった角"
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "エッジもそろった状態に戻し、角を6個までそろえよう。白い面と黄色い面、両方の色を見比べてね。",
+            "tip": "角の位置合わせには下段を使います。右手前の角を1個ずつ直し、下段の横色もセンターに戻しましょう。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "最後の2コーナー",
+      "intro": "残りの角は位置が合っていても向きが違うことがあります。側面の色も確認して、6面の完成を目指します。",
+      "quests": [
+        {
+          "id": "lesson-7-a",
+          "chapterId": 7,
+          "stage": "A",
+          "title": "角の最後の向き",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 2,
+              "step": "final-corners",
+              "rule": "twist-4",
+              "skipTaps": 4
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "D",
+            "D'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "DFR"
+              ],
+              "work": "BR"
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "そろった角"
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "右手前下の角はもうすぐ見本の向きになるよ。底の色と横の2色を同時に見てみよう。",
+            "tip": "4手の最後まで進めてから、底側のシールが下を向いているか確認します。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-7-b",
+          "chapterId": 7,
+          "stage": "B",
+          "title": "色の組が合っても向きが違う",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 2,
+              "step": "final-corners",
+              "rule": "twist-2"
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "D",
+            "D'",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "pieces",
+            "params": {
+              "positions": [
+                "DFR"
+              ],
+              "work": "BR"
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "そろった角"
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "右手前下の角には正しい3色があるよ。見本と同じ向きにして、底の色を下にそろえよう。",
+            "tip": "4手の途中で止めず、1セットごとに向きを確認しましょう。この局面では2セットです。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-7-c",
+          "chapterId": 7,
+          "stage": "C",
+          "title": "向きが直ったあとのずれ",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 1,
+              "step": "final-corners",
+              "rule": "twist-2",
+              "count": 3,
+              "skipTaps": 1
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "never"
+          },
+          "controls": [
+            "D",
+            "D'",
+            "D2",
+            "IS",
+            "MIRIS",
+            "F2"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "final-corners",
+            "params": {
+              "work": "GR"
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "そろった角"
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "角の向きと、下段の横の色を両方そろえよう。最後には準備に使った正面の色も元に戻るよ。",
+            "tip": "角の向きが合ったら下段の位置をそろえ、準備の半回転を戻しましょう。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        },
+        {
+          "id": "lesson-7-d",
+          "chapterId": 7,
+          "stage": "D",
+          "title": "最後の2コーナー",
+          "mechanic": "mission",
+          "setup": {
+            "history": {
+              "seed": 2,
+              "step": "final-corners",
+              "rule": "twist-2",
+              "count": 3
+            }
+          },
+          "camera": {
+            "view": "front",
+            "peekViews": [
+              "back",
+              "bottom"
+            ],
+            "showWorkSlot": false,
+            "showFocus": false,
+            "destinationCueMode": "hint",
+            "destinationSticker": "DFR:D"
+          },
+          "controls": [
+            "D",
+            "D'",
+            "D2",
+            "IS",
+            "MIRIS"
+          ],
+          "macroMode": "unlocked",
+          "goal": {
+            "id": "final-corners",
+            "params": {
+              "work": "BR"
+            }
+          },
+          "goalPreview": {
+            "view": "bottom",
+            "label": "そろった角"
+          },
+          "guard": {
+            "id": "none",
+            "reassuranceGauge": true
+          },
+          "copy": {
+            "prompt": "向きが違う角が底に2個あるよ。角の向きも横の色もそろえて、6面全部を完成させよう。",
+            "tip": "右手前下で角を1つずつ確認します。向きを直したあとは、下段をセンターと同じ色に戻しましょう。",
+            "success": "見本と同じ形になったよ！",
+            "guardTriggered": "そろっていたピースが外れたよ。色を見比べよう。"
+          }
+        }
+      ]
+    }
+  ]
+}

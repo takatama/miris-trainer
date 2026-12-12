@@ -15,7 +15,8 @@
     "verify:miris": "node scripts/verify-miris.js",
     "build": "vite build",
     "test:browser": "node test/trainer-browser.js",
-    "test:watch-ux": "node test/trainer-browser.js --audit"
+    "test:watch-ux": "node test/trainer-browser.js --audit",
+    "harness": "node scripts/verify-scenarios.js && node --experimental-websocket test/mobile-game-harness.js"
   },
   "devDependencies": {
     "vite": "^8.0.14"
