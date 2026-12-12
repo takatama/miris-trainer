@@ -1,0 +1,60 @@
+* { box-sizing:border-box }
+:root { font: 16px system-ui,sans-serif; color:#173e38; background:#e3eee8 }
+body,h1,p { margin:0 }
+main { margin:auto; max-width:520px; height:100svh; min-height:560px; max-height:960px; background:#f6f5ec;
+  display:grid; grid-template-rows:auto auto 1fr auto auto; gap:10px; padding:16px; box-shadow:0 0 50px #23463712 }
+header,.goal { display:flex; align-items:center; justify-content:space-between; gap:8px }
+b { font-size:22px; letter-spacing:-1px }
+small { font-size:11px; letter-spacing:1px }
+b small { background:#f5cf5b; border-radius:5px; padding:3px 5px; vertical-align:middle }
+button,select { font:inherit; font-weight:650; border:1px solid #cad9d0; border-radius:13px; color:inherit;
+  background:#fffefa; min-width:48px; min-height:48px; padding:0 5px; cursor:pointer; touch-action:manipulation }
+select { max-width:66%; padding:0 12px }
+button:active { background:#e0ebdb }
+button:disabled { cursor:default; color:#61726e; background:#ebece6 }
+button[aria-pressed=true],#step,#hint:not(:disabled) { background:#105c50; color:white; border-color:#105c50 }
+button.suggest { background:#ffdc71; border-color:#926b11; color:#342803; box-shadow:inset 0 0 0 2px #926b11 }
+.goal { min-height:56px }
+h1 { font-size:clamp(16px,4.8vw,21px); line-height:1.4; text-wrap:balance }
+output { white-space:nowrap; font-weight:750; font-variant-numeric:tabular-nums; background:#d9e9df; border-radius:20px; padding:5px 12px }
+#stage { position:relative; min-height:0; background:radial-gradient(ellipse,#fffef9,transparent 70%) }
+#cube { position:absolute; inset:0; touch-action:none; cursor:grab; user-select:none }
+svg { width:100%; height:100%; display:block; pointer-events:none }
+#cube [data-sticker] { pointer-events:visiblePainted }
+#flip { position:absolute; right:0; bottom:0; width:23%; height:32%; padding:0; background:#fffefaee }
+#flip span { display:block; height:calc(100% - 19px) }
+#flip small { display:block; line-height:16px; letter-spacing:0 }
+#note { display:grid; place-items:center; min-height:56px; font-size:14px; text-align:center; line-height:1.45; color:#22544a; background:#e3eee5; border-radius:14px; padding:5px }
+main[data-done=true] #note { background:#ffdf83 }
+#controls,#faces,#turns,#actions,#walk { display:grid; gap:8px }
+#faces { grid-template-columns:repeat(6,1fr) }
+#faces button { display:grid; place-content:center; padding:0; font-size:14px; gap:4px }
+i { display:block; margin:auto; width:19px; height:12px; border-radius:4px; border:1px solid #172e364d }
+#turns { grid-template-columns:repeat(3,1fr) }
+#turns button { font-size:14px; min-height:60px }
+#turns strong { display:block; font-size:18px }
+#actions { grid-template-columns:repeat(4,1fr) }
+#actions button { font-size:13px; padding:0 }
+#walk { align-content:center; min-height:118px; font-size:14px; line-height:1.55 }
+#walk p { min-height:44px }
+[hidden] { display:none!important }
+@media(max-width:380px),(max-height:680px) {
+  main { padding:8px; gap:8px }
+  #turns button { font-size:12px }
+}
+@media(max-width:345px) {
+  #faces { grid-template-columns:repeat(3,1fr) }
+  #faces button { display:flex; align-items:center }
+  i { margin:0 }
+  #actions button { font-size:12px }
+  #note { font-size:13px }
+}
+#grips { position:absolute; inset:0; display:flex; justify-content:space-between; align-items:center; pointer-events:none }
+#grips button { pointer-events:auto; font-size:21px }
+#cube { left:12%; right:12% }
+#flip { height:28%; max-height:110px; width:20% }
+@media(max-height:700px) { #grips { align-items:flex-start } }
+@media(max-width:345px) {
+  #cube { left:7%; right:7% }
+  #flip { width:18% }
+}

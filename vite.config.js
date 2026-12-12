@@ -61,7 +61,7 @@ export default defineConfig({
   plugins: [scenarioSave()],
   build: {
     rollupOptions: {
-      input: { root: entry("./index.html"), ja: entry("./ja/index.html"), en: entry("./en/index.html") },
+      input: { lab: entry("./lab/index.html"), root: entry("./index.html"), ja: entry("./ja/index.html"), en: entry("./en/index.html") },
     },
   },
 });

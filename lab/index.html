@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f5ec">
+  <title>キューブの実験室 | MirIS</title>
+  <link rel="icon" href="data:,">
+  <script type="module" src="../src/lab/app.js"></script>
+</head>
+<body>
+<main>
+  <header><b>MirIS <small>LAB</small></b><select id="mode" aria-label="練習を選ぶ"></select></header>
+  <section class="goal"><h1 id="goal"></h1><output id="progress"></output></section>
+  <section id="stage">
+    <div id="cube"></div>
+    <div id="grips"><button data-move="y" aria-label="左へ持ち替え">←</button><button data-move="y'" aria-label="右へ持ち替え">→</button></div>
+    <button id="flip" aria-label="反対側を見る"><span></span><small>裏を見る</small></button>
+  </section>
+  <div id="note" role="status"></div>
+  <section id="controls">
+    <div id="faces" aria-label="回す面"></div>
+    <div id="turns"></div>
+    <div id="walk" hidden><p></p><button id="step"></button></div>
+    <div id="actions"><button id="undo">戻す</button><button id="reset">最初から</button><button id="hint">ヒント</button><button id="next">次の問題</button></div>
+  </section>
+</main>
+</body>
+</html>

@@ -16,7 +16,12 @@
     "build": "vite build",
     "test:browser": "node test/trainer-browser.js",
     "test:watch-ux": "node test/trainer-browser.js --audit",
-    "harness": "node scripts/verify-scenarios.js && node --experimental-websocket test/mobile-game-harness.js"
+    "harness": "npm run harness:legacy && npm run harness:lab",
+    "harness:legacy": "node scripts/verify-scenarios.js && node --experimental-websocket test/mobile-game-harness.js",
+    "test:rules": "node --test test/harness/rules.test.js",
+    "test:lessons": "node --test test/harness/lesson.test.js",
+    "test:lab": "node --experimental-websocket test/lab-browser.js",
+    "harness:lab": "npm run test:rules && npm run test:lessons && npm run test:lab"
   },
   "devDependencies": {
     "vite": "^8.0.14"
